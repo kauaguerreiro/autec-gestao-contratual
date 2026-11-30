@@ -31,24 +31,50 @@ function purgeSampleData(){
 // ══════════════════════════════════════════════
 //  PERSISTÊNCIA (dados no localStorage, arquivos no IndexedDB)
 // ══════════════════════════════════════════════
-const DATA_KEY='autec_data_v1';
+// Modo local: cada conta tem seus próprios dados neste navegador (autec_data_v1_<id do usuário>).
+const DATA_KEY_LEGACY='autec_data_v1'; // versões antigas guardavam tudo numa chave só, compartilhada
+let localUserId=null;
+function dataKeyFor(uid){ return DATA_KEY_LEGACY+'_'+uid; }
 function saveData(){
   // modo servidor: envia ao back-end (com pequeno atraso para agrupar alterações)
   if(API.online){ if(API.token) API.scheduleSave(()=>({folders:DATA.folders,files:DATA.files,alerts:DATA.alerts})); return; }
-  try{ LS.setItem(DATA_KEY, JSON.stringify({folders:DATA.folders,files:DATA.files,alerts:DATA.alerts})); }
+  if(!localUserId) return; // ninguém conectado: nada a salvar
+  try{ LS.setItem(dataKeyFor(localUserId), JSON.stringify({folders:DATA.folders,files:DATA.files,alerts:DATA.alerts})); }
   catch(e){ showToast('Não foi possível salvar os dados neste navegador','var(--red)'); }
 }
+function clearData(){ DATA.folders=[]; DATA.files={root:[]}; DATA.alerts={}; }
 function loadData(){
-  if(API.online){
-    // no modo servidor os dados chegam após o login (applyWorkspace); nada de dados de exemplo
-    DATA.folders=[]; DATA.files={root:[]}; DATA.alerts={};
-    return;
+  clearData();
+  if(API.online||!localUserId) return; // modo servidor: dados chegam após o login (applyWorkspace)
+  const key=dataKeyFor(localUserId);
+  // migração: os dados da chave antiga (compartilhada) passam para a primeira conta que entrar
+  if(LS.getItem(key)===null&&LS.getItem(DATA_KEY_LEGACY)!==null){
+    LS.setItem(key,LS.getItem(DATA_KEY_LEGACY)); LS.removeItem(DATA_KEY_LEGACY);
   }
   try{
-    const r=JSON.parse(LS.getItem(DATA_KEY)||'null');
+    const r=JSON.parse(LS.getItem(key)||'null');
     if(r&&Array.isArray(r.folders)&&r.files){ DATA.folders=r.folders; DATA.files=r.files; DATA.alerts=r.alerts||{}; }
   }catch(e){}
   normalizeData();
+}
+/** Modo local: carrega os dados da conta que acabou de entrar (ou limpa a tela ao sair). */
+function useLocalUser(uid){
+  if(API.online) return;
+  localUserId=uid||null;
+  aiQueue.splice(0);
+  loadData(); relinkAll();
+  allFilesList().forEach(f=>{ if(f.processing==='processing'){ if(f.hasBlob&&aiAvailable()) setTimeout(()=>enqueueAI(f.id),800); else f.processing=f.hasBlob?'pending':'done'; } });
+  if(localUserId&&aiAvailable()) setTimeout(refineObjects,2000);
+  S.view='dashboard'; S.folder=null; S.file=null;
+  refreshAll();
+}
+/** Modo local: apaga os contratos e arquivos de uma conta neste navegador. */
+function wipeLocalUserData(uid){
+  try{
+    const r=JSON.parse(LS.getItem(dataKeyFor(uid))||'null');
+    if(r&&r.files) Object.values(r.files).flat().forEach(f=>{ if(f&&f.hasBlob) blobDB.del(f.id); });
+  }catch(e){}
+  LS.removeItem(dataKeyFor(uid));
 }
 /** Recebe o espaço de trabalho do servidor e atualiza a tela. */
 function applyWorkspace(ws){
@@ -70,7 +96,7 @@ function normalizeData(){
   Object.values(DATA.files).flat().forEach(f=>{
     if(f.payment&&f.payment!=='—'){const p=normalizePayment(f.payment); if(p!==f.payment){f.payment=p; changed=true;}}
     if(f.aiAt&&f.object){const o=shortObject(f.object); if(o!==f.object){f.object=o; changed=true;}}
-    if(f.hasBlob&&!f.aiAt&&f.processing==='done'){
+    if(f.hasBlob&&!f.aiAt&&!f.manualAt&&f.processing==='done'){
       f.processing='pending'; f.confidence=0;
       if(f.startDate&&f.startDate===f.updatedAt) f.startDate='—'; // data de envio gravada por engano como início
       changed=true;

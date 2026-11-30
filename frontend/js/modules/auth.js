@@ -12,14 +12,38 @@ function saveUsers(u){ LS.setItem(USERS_KEY, JSON.stringify(u)); }
 function getSession(){ try{ return JSON.parse(LS.getItem(SESSION_KEY)||SS.getItem(SESSION_KEY)||'null'); } catch(e){ return null; } }
 // "Lembrar de mim": marcado → fica salvo; desmarcado → só até fechar o navegador
 function saveSession(u, remember=true){
-  const {hash, ...safe}=u;
+  const {hash, salt, algo, ...safe}=u;
   clearSession();
   (remember?LS:SS).setItem(SESSION_KEY, JSON.stringify(safe));
 }
 function clearSession(){ LS.removeItem(SESSION_KEY); SS.removeItem(SESSION_KEY); }
 
-// hash simples (demo — não usar em produção)
+// ── SENHAS NO MODO LOCAL ──
+// PBKDF2-SHA256 com sal aleatório por usuário (Web Crypto). O código antigo (hashPass) ficou
+// só para reconhecer contas criadas antes desta versão; elas são atualizadas no próximo login.
 function hashPass(p){ let h=0; for(let i=0;i<p.length;i++){h=((h<<5)-h)+p.charCodeAt(i);h|=0;} return h.toString(36); }
+const PBKDF2_ITER=150000;
+const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
+function cryptoOK(){ return !!(window.crypto&&crypto.subtle&&crypto.getRandomValues); }
+async function pbkdf2(pass,saltB64){
+  const salt=Uint8Array.from(atob(saltB64),c=>c.charCodeAt(0));
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:PBKDF2_ITER},key,256));
+}
+/** Grava a senha no registro do usuário (hash + sal). */
+async function setUserPassword(u,pass){
+  if(!cryptoOK()){ u.hash=hashPass(pass); delete u.salt; delete u.algo; return; } // navegador sem Web Crypto (ex.: http fora do localhost)
+  const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
+  u.salt=salt; u.algo='pbkdf2'; u.hash=await pbkdf2(pass,salt);
+}
+/** Confere a senha; contas antigas são migradas para PBKDF2 quando a senha confere. */
+async function checkUserPassword(u,pass){
+  if(!u||!u.hash) return false;
+  if(u.algo==='pbkdf2'){ if(!cryptoOK()) return false; return (await pbkdf2(pass,u.salt))===u.hash; }
+  if(u.hash!==hashPass(pass)) return false;
+  if(cryptoOK()){ const users=getUsers(); const x=users.find(y=>y.id===u.id); if(x){ await setUserPassword(x,pass); saveUsers(users); } }
+  return true;
+}
 
 let authTab = 'login';
 let pwVisible = {login:false, register:false, confirm:false};
@@ -121,6 +145,7 @@ function renderAuthForm(){
           <span>Aceito os <button class="auth-link" style="display:inline;font-size:inherit" onclick="event.preventDefault();event.stopPropagation();showLegal('termos')">Termos de Uso</button> e <button class="auth-link" style="display:inline;font-size:inherit" onclick="event.preventDefault();event.stopPropagation();showLegal('privacidade')">Política de Privacidade</button></span>
         </label>
       </div>
+      <div class="auth-hint" id="rg_terms_hint" style="display:none;font-size:11.5px;color:var(--amber);margin:-10px 0 12px">Marque o aceite dos Termos de Uso para continuar.</div>
       <button class="auth-btn" id="rg_btn" onclick="doRegister()" disabled>Criar minha conta</button>
       <div class="auth-footer">Já tem conta? <button class="auth-link" onclick="switchTab('login')">Entrar agora</button></div>
     `;
@@ -190,8 +215,10 @@ function validateRegister(){
   const confirm=document.getElementById('rg_confirm')?.value||'';
   const terms=document.getElementById('rg_terms')?.checked;
   const btn=document.getElementById('rg_btn');
-  const valid = name.length>1 && /\S+@\S+\.\S+/.test(email) && pass.length>=8 && pass===confirm && terms;
+  const filled = name.length>1 && /\S+@\S+\.\S+/.test(email) && pass.length>=8 && pass===confirm;
+  const valid = filled && terms;
   if(btn) btn.disabled = !valid;
+  const hint=document.getElementById('rg_terms_hint'); if(hint) hint.style.display=(filled&&!terms)?'block':'none';
 }
 
 // ── LOGIN ──
@@ -246,10 +273,11 @@ function doLogin(){
       .catch(e=>fail(e.status===401?null:e.message));
     return;
   }
-  setTimeout(()=>{
-    const user=getUsers().find(u=>u.email===email && u.hash && u.hash===hashPass(pass));
-    if(user){ saveSession(user,remember); success(user); } else fail();
-  },600);
+  const user=getUsers().find(u=>u.email===email);
+  Promise.all([checkUserPassword(user,pass),new Promise(r=>setTimeout(r,400))]).then(([ok])=>{
+    if(!ok) return fail();
+    saveSession(user,remember); useLocalUser(user.id); success(user);
+  }).catch(()=>fail('Não foi possível verificar a senha neste navegador.'));
 }
 
 // ── REGISTER ──
@@ -300,14 +328,16 @@ function doRegister(){
     fieldErr('rg_email_err','Este e-mail já está cadastrado'); setInputState('rg_email','error'); return;
   }
   if(btn){btn.disabled=true; btn.textContent='Criando conta...';}
-  setTimeout(()=>{
+  (async()=>{
     const initials=name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
-    const newUser={id:'u_'+Date.now(), name, email, role:'Usuário', initials, hash:hashPass(pass), createdAt:new Date().toISOString()};
+    const newUser={id:'u_'+Date.now(), name, email, role:'Usuário', initials, createdAt:new Date().toISOString()};
+    await setUserPassword(newUser,pass);
     users.push(newUser);
     saveUsers(users);
     saveSession(newUser, true);
+    useLocalUser(newUser.id);
     showSuccess(newUser);
-  },800);
+  })().catch(()=>{ if(btn){btn.disabled=false; btn.textContent='Criar minha conta';} showToast('Não foi possível criar a conta neste navegador','var(--red)'); });
 }
 
 // ── LOGIN COM GOOGLE / MICROSOFT ──────────────────────────────
@@ -336,11 +366,15 @@ function loadScriptOnce(src,check){
 function renderSocial(){
   const area=document.getElementById('socialArea'); if(!area) return;
   const cfg=oauthCfg();
+  // sem Client ID configurado o botão não teria como funcionar: esconde a seção inteira
+  const divider=area.previousElementSibling&&area.previousElementSibling.classList.contains('auth-divider')?area.previousElementSibling:null;
+  if(!cfg.google&&!cfg.microsoft){ area.innerHTML=''; area.style.display='none'; if(divider) divider.style.display='none'; return; }
+  area.style.display=''; if(divider) divider.style.display='';
   area.innerHTML=`
-    <div class="social-g" id="gBtnHost">
+    ${cfg.google?`<div class="social-g" id="gBtnHost">
       <button class="auth-social" type="button" onclick="socialNotConfigured('Google')">${G_LOGO}<span>Continuar com o Google</span></button>
-    </div>
-    <button class="auth-social ms" type="button" onclick="${cfg.microsoft?'loginMicrosoft()':"socialNotConfigured('Microsoft')"}">${MS_LOGO}<span>Continuar com a Microsoft</span></button>`;
+    </div>`:''}
+    ${cfg.microsoft?`<button class="auth-social ms" type="button" onclick="loginMicrosoft()">${MS_LOGO}<span>Continuar com a Microsoft</span></button>`:''}`;
   if(cfg.google) mountGoogleButton(cfg.google);
 }
 // Botão oficial do Google (mesmo visual de outros sites)
@@ -395,6 +429,7 @@ async function finishOAuth(provider,idToken){
         users.push(user); saveUsers(users);
       }
       saveSession(user,true);
+      useLocalUser(user.id);
     }
     const btn=document.getElementById('li_btn');
     if(btn){btn.classList.add('success'); btn.innerHTML='<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5l3 3 6-6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Acesso liberado';}
@@ -451,7 +486,7 @@ function showForgot(){
       </button>
     </div>
     <div style="font-size:19px;font-weight:700;color:var(--t1);margin-bottom:4px">Recuperar senha</div>
-    <div style="font-size:12.5px;color:var(--t3);margin-bottom:20px">Informe o e-mail cadastrado para definir uma nova senha.</div>
+    <div style="font-size:12.5px;color:var(--t3);margin-bottom:20px">Informe o e-mail da conta criada neste navegador.</div>
     <div class="auth-field">
       <div class="auth-label">E-mail cadastrado</div>
       <div class="auth-input-wrap">
@@ -465,15 +500,28 @@ function showForgot(){
   setTimeout(()=>document.getElementById('fp_email')?.focus(),50);
 }
 
+// Modo local não tem e-mail nem servidor para confirmar quem é o dono da conta.
+// Por isso, redefinir a senha APAGA os contratos dessa conta neste navegador:
+// quem esqueceu a senha recupera o acesso, mas ninguém consegue ver os dados de outra pessoa.
+let fpEmail='';
 function doForgot(){
   const email=(document.getElementById('fp_email')?.value||'').trim().toLowerCase();
   fieldErr('fp_err',''); setInputState('fp_email','');
   if(!email||!/\S+@\S+\.\S+/.test(email)){fieldErr('fp_err','E-mail inválido'); setInputState('fp_email','error'); return;}
   const user=getUsers().find(u=>u.email===email);
-  if(!user){fieldErr('fp_err','Nenhuma conta encontrada com este e-mail'); setInputState('fp_email','error'); return;}
+  if(!user){fieldErr('fp_err','Nenhuma conta encontrada com este e-mail neste navegador'); setInputState('fp_email','error'); return;}
+  fpEmail=email;
+  if(!user.hash){ // conta criada pelo Google/Microsoft: não tem senha para redefinir
+    fieldErr('fp_err',`Esta conta entra com ${esc(user.provider||'Google ou Microsoft')} — use o botão do provedor.`); return;
+  }
   document.getElementById('authFormArea').innerHTML=`
     <div style="font-size:19px;font-weight:700;color:var(--t1);margin-bottom:4px">Nova senha</div>
-    <div style="font-size:12.5px;color:var(--t3);margin-bottom:20px">Defina uma nova senha para <strong style="color:var(--t2)">${esc(email)}</strong>.</div>
+    <div style="font-size:12.5px;color:var(--t3);margin-bottom:14px">Defina uma nova senha para <strong style="color:var(--t2)">${esc(email)}</strong>.</div>
+    <div style="font-size:12px;line-height:1.55;color:var(--t2);background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:10px 12px;margin-bottom:16px">
+      <strong style="color:var(--amber)">Atenção:</strong> nesta versão de demonstração não há como confirmar sua identidade.
+      Por segurança, <strong>os contratos e arquivos desta conta neste navegador serão apagados</strong>.
+      Se você lembrar a senha, cancele e entre normalmente.
+    </div>
     <div class="auth-field">
       <div class="auth-label">Nova senha</div>
       <div class="auth-input-wrap">
@@ -485,27 +533,36 @@ function doForgot(){
     <div class="auth-field">
       <div class="auth-label">Confirmar nova senha</div>
       <div class="auth-input-wrap">
-        <input class="auth-input" id="fp_confirm" type="password" placeholder="Repita a senha" onkeydown="if(event.key==='Enter')doResetPass('${esc(email)}')">
+        <input class="auth-input" id="fp_confirm" type="password" placeholder="Repita a senha" onkeydown="if(event.key==='Enter')doResetPass()">
       </div>
       <div class="auth-error-msg" id="fp_confirm_err" style="display:none"></div>
     </div>
-    <button class="auth-btn" onclick="doResetPass('${esc(email)}')">Redefinir senha</button>
+    <label class="auth-check-label" style="margin-bottom:16px">
+      <input type="checkbox" class="auth-check" id="fp_ack"> Entendo que os dados desta conta serão apagados
+    </label>
+    <div class="auth-error-msg" id="fp_ack_err" style="display:none;margin:-10px 0 12px"></div>
+    <button class="auth-btn" id="fp_btn" onclick="doResetPass()">Redefinir senha e apagar dados</button>
     <div class="auth-footer"><button class="auth-link" onclick="switchTab('login')">Cancelar</button></div>`;
   setTimeout(()=>document.getElementById('fp_pass')?.focus(),50);
 }
 
-function doResetPass(email){
+async function doResetPass(){
+  const email=fpEmail;
   const pass=document.getElementById('fp_pass')?.value||'';
   const confirm=document.getElementById('fp_confirm')?.value||'';
-  fieldErr('fp_pass_err',''); fieldErr('fp_confirm_err','');
+  fieldErr('fp_pass_err',''); fieldErr('fp_confirm_err',''); fieldErr('fp_ack_err','');
   if(pass.length<8){fieldErr('fp_pass_err','Mínimo de 8 caracteres'); return;}
   if(pass!==confirm){fieldErr('fp_confirm_err','As senhas não coincidem'); return;}
+  if(!document.getElementById('fp_ack')?.checked){fieldErr('fp_ack_err','Confirme que entende que os dados serão apagados'); return;}
   const users=getUsers(); const u=users.find(x=>x.email===email);
   if(!u){switchTab('login'); return;}
-  u.hash=hashPass(pass); saveUsers(users);
+  const btn=document.getElementById('fp_btn'); if(btn){btn.disabled=true; btn.textContent='Redefinindo...';}
+  wipeLocalUserData(u.id);
+  await setUserPassword(u,pass); saveUsers(users);
+  fpEmail='';
   switchTab('login');
   setTimeout(()=>{const i=document.getElementById('li_email'); if(i) i.value=email; document.getElementById('li_pass')?.focus();},60);
-  showToast('Senha redefinida — faça login com a nova senha','var(--green)');
+  showToast('Senha redefinida e dados da conta apagados — faça login com a nova senha','var(--green)');
 }
 
 // ── ENTER APP ──
@@ -581,7 +638,7 @@ function playWelcome(user){
 
 // ── LOGOUT ──
 function logout(){
-  if(API.online){ API.logout(); DATA.folders=[]; DATA.files={root:[]}; DATA.alerts={}; }
+  if(API.online){ API.logout(); clearData(); } else useLocalUser(null);
   clearSession(); closeModal(); closeDrawer(); clearSearch(); if(S.view==='search') S.view='dashboard';
   const app=document.getElementById('appRoot');
   app.style.transition='opacity .25s'; app.style.opacity='0';
@@ -640,7 +697,8 @@ function initAuth(){
     return;
   }
   const session=getSession();
-  if(session) showSessionApp(session); else hideSplash(playAuthEnter,true);
+  if(session&&getUsers().some(u=>u.id===session.id)){ useLocalUser(session.id); showSessionApp(session); }
+  else { clearSession(); hideSplash(playAuthEnter,true); }
 }
 function showSessionApp(session){
   {

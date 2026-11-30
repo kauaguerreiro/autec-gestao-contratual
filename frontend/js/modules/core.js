@@ -88,7 +88,7 @@ function effEnd(f){
 //  Vencendo  = dentro da janela de alerta
 function st(f){
   if(f.statusMode==='manual') return f.status;
-  if(f.hasBlob&&!f.aiAt&&(!f.endDate||f.endDate==='—')) return 'pending';
+  if(f.hasBlob&&!f.aiAt&&!f.manualAt&&(!f.endDate||f.endDate==='—')) return 'pending';
   if(terminationDoc(f)) return 'expired';
   const d=daysUntil(effEnd(f));
   if(d===null) return 'active';

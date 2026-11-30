@@ -601,6 +601,9 @@ function doEdit(id){
   f.payment=normalizePayment(document.getElementById('ed_payment')?.value.trim()||f.payment);
   f.responsible=document.getElementById('ed_responsible')?.value.trim()||f.responsible;
   f.updatedAt=todayISO();
+  // preenchido à mão: deixa de aparecer como "não lido" / "leitura falhou"
+  const filled=f.endDate!=='—'||f.startDate!=='—'||parseVal(f.value)>0;
+  if(filled&&f.processing!=='processing'&&!f.aiAt){ f.processing='done'; f.aiError=''; f.manualAt=todayISO(); }
   saveData(); closeModal();
   refreshAll();
   if(S.file===id){ openFileDrawer(f); document.querySelectorAll('.ct-row').forEach(r=>r.classList.toggle('selected',r.dataset.id===id)); }

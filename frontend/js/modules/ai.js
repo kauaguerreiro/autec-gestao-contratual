@@ -6,6 +6,12 @@ const AI_KEY='autec_ai';
 const AI_DEFAULT_MODEL='claude-sonnet-4-6';
 function getAICfg(){try{return JSON.parse(LS.getItem(AI_KEY)||'{}');}catch(e){return {};}}
 function setAICfg(c){try{LS.setItem(AI_KEY,JSON.stringify(c));}catch(e){}}
+/** A leitura por IA está pronta para uso? (servidor com chave, ou chave salva neste navegador) */
+function aiAvailable(){ return API.online?!!API.ai:!!getAICfg().key; }
+function noKeyError(){
+  const e=new Error(API.online?'A leitura por IA não está configurada no servidor':'A leitura por IA ainda não foi configurada — informe a chave da API da Anthropic');
+  e.code='nokey'; return e;
+}
 
 const AI_SYSTEM=`Você é um analista jurídico especializado em contratos brasileiros. Leia o documento e extraia os dados estruturados.
 Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois e sem blocos de código. Formato:
@@ -31,6 +37,7 @@ Regras: ignore páginas de log/registro de assinaturas eletrônicas (Clicksign, 
 async function callClaude(content,maxTokens=1000,system=AI_SYSTEM){
   // modo servidor: a chamada passa pelo back-end, que guarda a chave da Anthropic
   if(API.online){
+    if(!API.ai) throw noKeyError();
     try{
       const data=await API.aiMessage({system,max_tokens:maxTokens,messages:[{role:'user',content}]});
       return (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
@@ -40,12 +47,9 @@ async function callClaude(content,maxTokens=1000,system=AI_SYSTEM){
     }
   }
   const cfg=getAICfg();
-  const headers={'Content-Type':'application/json'};
-  if(cfg.key){
-    headers['x-api-key']=cfg.key;
-    headers['anthropic-version']='2023-06-01';
-    headers['anthropic-dangerous-direct-browser-access']='true';
-  }
+  // sem chave a Anthropic recusa a chamada e o navegador só mostra "sem conexão": avisa o motivo real
+  if(!cfg.key) throw noKeyError();
+  const headers={'Content-Type':'application/json','x-api-key':cfg.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'};
   let res;
   try{
     res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers,body:JSON.stringify({
@@ -171,7 +175,7 @@ async function refineObjects(){
         if(out&&wordCount(out)<=12){ f.object=out; }
         f.objRefined=true; saveData();
         if(S.file===f.id&&document.getElementById('drawer').classList.contains('open')) openFileDrawer(f);
-      }catch(e){ if(e.code==='auth'||e.code==='network') break; }
+      }catch(e){ if(e.code==='auth'||e.code==='network'||e.code==='nokey') break; }
     }
   } finally { objRefining=false; }
 }
@@ -289,6 +293,13 @@ async function runAIQueue(){
       if(!f.objRefined) setTimeout(refineObjects,0);
       showToast(`IA leu "${f.name.slice(0,40)}${f.name.length>40?'…':''}"`,'var(--green)');
     }catch(e){
+      if(e.code==='nokey'){
+        // não é falha do documento: ele continua "não lido" até a IA ser configurada
+        [id,...aiQueue.splice(0)].forEach(q=>{const x=findFile(q); if(x){x.processing='pending'; x.aiError='';}});
+        saveData(); refreshAll(); refreshOpenDrawer();
+        if(!aiConfigPrompted){ aiConfigPrompted=true; openAISettings(e.message); }
+        break;
+      }
       f.processing='error'; f.aiError=e.message||'Falha na leitura';
       if((e.code==='auth'||e.code==='network')&&!aiConfigPrompted){
         aiConfigPrompted=true;
@@ -379,8 +390,10 @@ async function testAISettings(){
 }
 function saveAISettings(){
   setAICfg(readAIForm()); closeModal();
-  const failed=allFilesList().filter(f=>f.processing==='error'&&f.hasBlob);
   showToast('Configuração da IA salva','var(--green)');
-  if(failed.length) retryAllFailed();
+  if(!aiAvailable()) return;
+  // lê os documentos que falharam ou que ficaram esperando a configuração
+  aiConfigPrompted=false;
+  allFilesList().filter(f=>f.hasBlob&&['error','pending'].includes(f.processing)).forEach(f=>enqueueAI(f.id));
   setTimeout(refineObjects,500);
 }

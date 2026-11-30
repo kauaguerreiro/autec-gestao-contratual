@@ -58,7 +58,7 @@ async function renderUsersTab(){
         <div class="acc-user-main"><b>${esc(u.name)}${u.id===me?' <em>(você)</em>':''}</b><span>${esc(u.email)} · último acesso ${u.lastLoginAt?fmtDate(u.lastLoginAt.slice(0,10)):'—'}</span></div>
         <select class="modal-input acc-role" ${u.id===me?'disabled':''} onchange="setUserRole(${u.id},this.value)">
           <option value="user" ${u.role==='user'?'selected':''}>Usuário</option><option value="admin" ${u.role==='admin'?'selected':''}>Administrador</option></select>
-        <button class="btn-ghost acc-btn" onclick="askResetPassword(${u.id},'${esc(u.name).replace(/'/g,'&#39;')}')">Redefinir senha</button>
+        <button class="btn-ghost acc-btn" data-name="${esc(u.name)}" onclick="askResetPassword(${u.id},this.dataset.name)">Redefinir senha</button>
         ${u.id===me?'':`<button class="btn-ghost acc-btn ${u.active?'danger':''}" onclick="toggleUser(${u.id},${!u.active})">${u.active?'Desativar':'Reativar'}</button>`}
       </div>`).join('')}</div>
       <p class="acc-note">Novos usuários entram pela tela de login (<b>Criar conta</b>) quando o cadastro está liberado no servidor (<code>ALLOW_SIGNUP</code>).</p>`;
@@ -68,7 +68,7 @@ async function setUserRole(id,role){ try{ await API.updateUser(id,{role}); showT
 async function toggleUser(id,active){ try{ await API.updateUser(id,{active}); showToast(active?'Usuário reativado':'Usuário desativado — não consegue mais entrar','var(--green)'); renderUsersTab(); }catch(e){ showToast(e.message,'var(--red)'); } }
 function askResetPassword(id,name){
   const body=document.getElementById('accBody');
-  body.innerHTML=`<div class="acc-section-title">Nova senha para ${name}</div>
+  body.innerHTML=`<div class="acc-section-title">Nova senha para ${esc(name)}</div>
     <div class="modal-label">Nova senha</div><input class="modal-input" type="text" id="acc_reset" autocomplete="off" placeholder="Mínimo de 8 caracteres">
     <p class="acc-note" style="margin-top:-6px">Envie a senha à pessoa por um canal seguro e peça que ela a troque em <b>Minha conta</b>.</p>
     <div class="modal-err" id="acc_err"></div>

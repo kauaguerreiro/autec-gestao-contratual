@@ -202,9 +202,12 @@ function openFileDrawer(f){
   : f.processing==='error'?`
     <div class="ai-box err"><div><strong>A IA não conseguiu ler este documento</strong><span>${esc(f.aiError||'Erro desconhecido')}</span>
       <div class="ai-box-actions"><button class="btn-save" onclick="retryAI('${f.id}')">Tentar novamente</button><button class="btn-ghost" onclick="openAISettings()">Configurar IA</button></div></div></div>`
+  : (f.hasBlob&&!f.aiAt&&f.manualAt)?`
+    <div class="ai-box"><div><strong>Dados preenchidos manualmente</strong><span>Atualizado à mão em ${fmtDate(f.manualAt)}. Você pode pedir para a IA conferir o documento.</span>
+      <div class="ai-box-actions"><button class="btn-ghost" onclick="confirmReprocess('${f.id}')">Ler com IA</button></div></div></div>`
   : (f.hasBlob&&!f.aiAt)?`
-    <div class="ai-box"><div><strong>Este documento ainda não foi lido pela IA</strong><span>Extraia tipo, vigência, valor, pagamento e partes automaticamente.</span>
-      <div class="ai-box-actions"><button class="btn-save" onclick="retryAI('${f.id}')">Ler com IA</button></div></div></div>`
+    <div class="ai-box"><div><strong>Este documento ainda não foi lido pela IA</strong><span>${aiAvailable()?'Extraia tipo, vigência, valor, pagamento e partes automaticamente.':'Configure a IA para extrair os dados automaticamente, ou preencha os campos à mão.'}</span>
+      <div class="ai-box-actions">${aiAvailable()?`<button class="btn-save" onclick="retryAI('${f.id}')">Ler com IA</button>`:`<button class="btn-save" onclick="openAISettings()">Configurar IA</button>`}</div></div></div>`
   : f.processing!=='processing'?`
     <div class="cd-confidence">
       <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M4.5 7l2 2L9.5 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -507,6 +510,7 @@ function startUpload(entries){
     const base=curFolderId()||'root';
     const iso=todayISO();
     const user=getSession();
+    const aiOn=aiAvailable();
     let stored=0; const created=[];
     for(let i=0;i<valid.length;i++){
       const {file,path}=valid[i];
@@ -516,7 +520,7 @@ function startUpload(entries){
       if(!DATA.files[target]) DATA.files[target]=[];
       const id='u'+Date.now()+'_'+i;
       const ext=(file.name.match(/\.(\w+)$/)||[])[1]?.toLowerCase()||'pdf';
-      const rec={id,name:file.name.replace(ACCEPT_RE,''),type:ext,contractType:guessTypeFromName(file.name),status:'active',value:'—',period:'—',startDate:'—',endDate:'—',parties:['—','—'],cnpj:['—','—'],payment:'—',processing:'processing',confidence:0,responsible:user?.name||'—',updatedAt:iso,hasBlob:false};
+      const rec={id,name:file.name.replace(ACCEPT_RE,''),type:ext,contractType:guessTypeFromName(file.name),status:'active',value:'—',period:'—',startDate:'—',endDate:'—',parties:['—','—'],cnpj:['—','—'],payment:'—',processing:aiOn?'processing':'pending',confidence:0,responsible:user?.name||'—',updatedAt:iso,hasBlob:false};
       try{ await blobDB.put(id,file); rec.hasBlob=true; stored++; }catch(e){ rec.processing='error'; rec.aiError='Não foi possível guardar o arquivo neste navegador'; }
       DATA.files[target].push(rec); created.push(rec);
       const pct=Math.round((i+1)/count*100); fill.style.width=pct+'%'; pctEl.textContent=pct+'%';
@@ -524,10 +528,11 @@ function startUpload(entries){
     saveData(); refreshAll();
     setTimeout(()=>{up.classList.remove('show'); fill.style.width='0%';},400);
     const where=base==='root'?'Todos os arquivos':(findFolder(base)?.name||'');
-    let msg=`${count} arquivo${count>1?'s':''} enviado${count>1?'s':''} para ${where} · a IA está lendo os contratos`;
+    let msg=`${count} arquivo${count>1?'s':''} enviado${count>1?'s':''} para ${where} · `+(aiOn?'a IA está lendo os contratos':'configure a IA para extrair os dados');
     if(ignored) msg+=` · ${ignored} ignorado${ignored>1?'s':''}`;
     showToast(msg,'var(--blue)');
-    created.filter(r=>r.hasBlob).forEach(r=>enqueueAI(r.id));
+    if(aiOn) created.filter(r=>r.hasBlob).forEach(r=>enqueueAI(r.id));
+    else if(!aiConfigPrompted){ aiConfigPrompted=true; setTimeout(()=>openAISettings(API.online?'A leitura por IA não está configurada no servidor':'Para ler os contratos automaticamente, informe a chave da API da Anthropic'),600); }
   })();
 }
 function simulateUpload(count,files){ if(files) startUpload(files.map(file=>({file,path:[]}))); }
