@@ -1,5 +1,6 @@
 /**
- * Testes de ponta a ponta da API (node:test).
+ * Testes de ponta a ponta da API (node:test), com foco em segurança:
+ * isolamento entre usuários, compartilhamento com permissão, criptografia em repouso e sessões.
  * Rode com: npm test
  */
 import assert from 'node:assert/strict';
@@ -16,38 +17,51 @@ import { OAuthService } from '../src/services/OAuthService.js';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'autec-test-'));
+const dbFile = path.join(tmp, 'test.db');
+const filesDir = path.join(tmp, 'files');
 let base = '';
 let server: ReturnType<ReturnType<typeof createApp>['listen']>;
-
-async function api(method: string, url: string, body?: unknown, token?: string, raw?: { data: Buffer; type: string }) {
-  const res = await fetch(base + url, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(raw ? { 'content-type': raw.type } : body !== undefined ? { 'content-type': 'application/json' } : {}),
-    },
-    body: raw ? raw.data : body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  let json: any = null;
-  try { json = text ? JSON.parse(text) : null; } catch { json = text; }
-  return { status: res.status, json, text };
-}
-
 let signGoogle: (claims: Record<string, unknown>, aud?: string) => Promise<string>;
 
+/** Cliente com "pote de cookies", como um navegador. */
+class Client {
+  cookie = '';
+  async call(method: string, url: string, body?: unknown, opts: { csrf?: boolean; raw?: Buffer; bearer?: string } = {}) {
+    const headers: Record<string, string> = {};
+    if (this.cookie) headers.cookie = this.cookie;
+    if (opts.bearer) headers.authorization = `Bearer ${opts.bearer}`;
+    if (opts.csrf !== false && method !== 'GET') headers['x-autec-csrf'] = '1';
+    if (opts.raw) headers['content-type'] = 'application/octet-stream';
+    else if (body !== undefined) headers['content-type'] = 'application/json';
+    const res = await fetch(base + url, { method, headers, body: opts.raw ?? (body !== undefined ? JSON.stringify(body) : undefined) });
+    const set = res.headers.get('set-cookie');
+    if (set) {
+      const m = /autec_session=([^;]*)/.exec(set);
+      if (m) this.cookie = m[1] ? `autec_session=${m[1]}` : '';
+      if (set.includes('autec_session=;')) this.cookie = '';
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    let json: any = null;
+    try { json = buf.length ? JSON.parse(buf.toString()) : null; } catch { json = null; }
+    return { status: res.status, json, buf, headers: res.headers, setCookie: set };
+  }
+  get token() { return this.cookie.replace('autec_session=', ''); }
+}
+
+const PDF = (t: string) => Buffer.from(`%PDF-1.4\n% ${t}\n%%EOF`);
+
 before(async () => {
-  // chaves de teste no lugar das chaves públicas do Google
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' };
   env.googleClientId = 'test-client.apps.googleusercontent.com';
+  env.allowedEmailDomains = ['renapsi.org.br'];
+  env.requireApproval = true;
   signGoogle = (claims, aud = env.googleClientId) =>
     new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer('https://accounts.google.com')
       .setAudience(aud).setIssuedAt().setExpirationTime('5m').sign(privateKey);
-  const container = buildContainer({ databaseFile: path.join(tmp, 'test.db'), storageDir: path.join(tmp, 'files') });
+  const container = buildContainer({ databaseFile: dbFile, storageDir: filesDir, encryptionKey: 'chave-de-teste-com-mais-de-32-caracteres!!' });
   container.services.oauth = new OAuthService({ google: createLocalJWKSet({ keys: [jwk] }) });
-  const app = createApp(container);
-  server = app.listen(0);
+  server = createApp(container).listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 });
@@ -58,140 +72,236 @@ after(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-describe('Autec API', () => {
-  let admin = '', user = '', userId = 0;
+describe('Autec API 2.0', () => {
+  const admin = new Client(), ana = new Client(), bia = new Client(), outsider = new Client();
+  let anaId = 0, biaId = 0, adminId = 0, anaSpace = 0, shared = 0;
 
   it('responde ao health check', async () => {
-    const r = await api('GET', '/health');
+    const r = await admin.call('GET', '/health');
     assert.equal(r.status, 200);
-    assert.equal(r.json.ok, true);
+    assert.deepEqual(r.json.domains, ['renapsi.org.br']);
   });
 
-  it('cadastra o primeiro usuário como administrador', async () => {
-    const r = await api('POST', '/auth/register', { name: 'Kauã Alves', email: 'kaua@renapsi.org.br', password: 'Senha1234' });
+  it('primeiro cadastro vira administrador e a sessão vai só em cookie httpOnly', async () => {
+    const r = await admin.call('POST', '/auth/register', { name: 'Kauã Admin', email: 'kaua@renapsi.org.br', password: 'SenhaForte123', acceptTerms: true });
     assert.equal(r.status, 201);
     assert.equal(r.json.user.role, 'admin');
-    assert.equal(r.json.user.initials, 'KA');
-    assert.ok(!('passwordHash' in r.json.user));
-    admin = r.json.token;
+    assert.ok(!('token' in r.json), 'o token não deve aparecer no corpo');
+    assert.match(r.setCookie!, /HttpOnly/i);
+    assert.match(r.setCookie!, /SameSite=Strict/i);
+    adminId = r.json.user.id;
   });
 
-  it('valida os dados de cadastro', async () => {
-    const r = await api('POST', '/auth/register', { name: 'X', email: 'invalido', password: '123' });
+  it('exige aceite dos termos, senha forte e e-mail corporativo', async () => {
+    assert.equal((await outsider.call('POST', '/auth/register', { name: 'Ana', email: 'ana@renapsi.org.br', password: 'SenhaForte123' })).status, 400);
+    assert.equal((await outsider.call('POST', '/auth/register', { name: 'Ana', email: 'ana@renapsi.org.br', password: 'somenteletras', acceptTerms: true })).status, 400);
+    const ext = await outsider.call('POST', '/auth/register', { name: 'Fulano', email: 'fulano@gmail.com', password: 'SenhaForte123', acceptTerms: true });
+    assert.equal(ext.status, 403);
+  });
+
+  it('novas contas aguardam aprovação do administrador', async () => {
+    const r = await ana.call('POST', '/auth/register', { name: 'Ana Lima', email: 'ana@renapsi.org.br', password: 'SenhaForte123', acceptTerms: true });
+    assert.equal(r.status, 202);
+    assert.equal(r.json.pending, true);
+    assert.equal(ana.cookie, '');
+    anaId = r.json.user.id;
+    assert.equal((await ana.call('POST', '/auth/login', { email: 'ana@renapsi.org.br', password: 'SenhaForte123' })).status, 403);
+    assert.equal((await admin.call('POST', `/users/${anaId}/approve`)).status, 204);
+    assert.equal((await ana.call('POST', '/auth/login', { email: 'ana@renapsi.org.br', password: 'SenhaForte123' })).status, 200);
+
+    const b = await bia.call('POST', '/auth/register', { name: 'Bia Souza', email: 'bia@renapsi.org.br', password: 'SenhaForte123', acceptTerms: true });
+    biaId = b.json.user.id;
+    await admin.call('POST', `/users/${biaId}/approve`);
+    assert.equal((await bia.call('POST', '/auth/login', { email: 'bia@renapsi.org.br', password: 'SenhaForte123' })).status, 200);
+  });
+
+  it('bloqueia requisições sem o cabeçalho anti-CSRF', async () => {
+    const r = await ana.call('POST', '/auth/terms', undefined, { csrf: false });
+    assert.equal(r.status, 403);
+  });
+
+  it('cada pessoa só enxerga o próprio espaço', async () => {
+    const a = await ana.call('GET', '/spaces');
+    assert.equal(a.json.spaces.length, 1);
+    assert.equal(a.json.spaces[0].kind, 'personal');
+    anaSpace = a.json.spaces[0].id;
+    const ws = {
+      rev: 0,
+      folders: [{ id: 'f_unid', name: 'Unidade SP', children: [{ id: 'f_forn', name: 'Fornecedor Limpeza', children: [] }] }],
+      files: { root: [], f_forn: [{ id: 'doc_ana1', name: 'Contrato Limpeza Sigiloso', value: 'R$ 5.000,00', endDate: '2027-04-02', contractType: 'Principal' }] },
+      alerts: { f_unid: 60 },
+    };
+    assert.equal((await ana.call('PUT', `/spaces/${anaSpace}`, ws)).json.rev, 1);
+    assert.equal((await ana.call('PUT', `/spaces/${anaSpace}/documents/doc_ana1/file`, undefined, { raw: PDF('conteudo-secreto-da-ana') })).status, 201);
+
+    const b = await bia.call('GET', '/spaces');
+    assert.equal(b.json.spaces.length, 1);
+    assert.notEqual(b.json.spaces[0].id, anaSpace);
+    assert.ok(!JSON.stringify(b.json).includes('Sigiloso'));
+  });
+
+  it('outra pessoa não acessa, não altera e não "puxa" documentos de quem não compartilhou', async () => {
+    assert.equal((await bia.call('GET', '/documents/doc_ana1/file')).status, 404);
+    assert.equal((await bia.call('PUT', `/spaces/${anaSpace}`, { rev: 1, folders: [], files: { root: [] }, alerts: {} })).status, 404);
+    assert.equal((await bia.call('GET', `/spaces/${anaSpace}/members`)).status, 404);
+    assert.equal((await bia.call('PUT', `/spaces/${anaSpace}/documents/doc_x/file`, undefined, { raw: PDF('x') })).status, 404);
+    const biaSpace = (await bia.call('GET', '/spaces')).json.spaces[0].id;
+    const steal = await bia.call('PUT', `/spaces/${biaSpace}`, { rev: 0, folders: [], files: { root: [{ id: 'doc_ana1', name: 'roubado' }] }, alerts: {} });
+    assert.equal(steal.status, 403);
+    const up = await bia.call('PUT', `/spaces/${biaSpace}/documents/doc_ana1/file`, undefined, { raw: PDF('sobrescrever') });
+    assert.equal(up.status, 403);
+  });
+
+  it('o administrador não vê o conteúdo de ninguém', async () => {
+    const s = await admin.call('GET', '/spaces');
+    assert.ok(!JSON.stringify(s.json).includes('Sigiloso'));
+    assert.equal((await admin.call('GET', '/documents/doc_ana1/file')).status, 404);
+    assert.equal((await admin.call('GET', `/spaces/${anaSpace}/members`)).status, 404);
+  });
+
+  it('guarda contratos e arquivos criptografados (nada em texto aberto no banco ou no disco)', async () => {
+    const dbBytes = fs.readFileSync(dbFile).toString('latin1') + (fs.existsSync(dbFile + '-wal') ? fs.readFileSync(dbFile + '-wal').toString('latin1') : '');
+    assert.ok(!dbBytes.includes('Contrato Limpeza Sigiloso'));
+    assert.ok(!dbBytes.includes('Fornecedor Limpeza'));
+    const onDisk = fs.readdirSync(filesDir);
+    assert.ok(onDisk.length >= 1 && onDisk.every((f) => /^[a-f0-9]{48}\.enc$/.test(f)));
+    for (const f of onDisk) assert.ok(!fs.readFileSync(path.join(filesDir, f)).toString('latin1').includes('conteudo-secreto'));
+  });
+
+  it('recusa arquivos que não são PDF/DOC/DOCX de verdade', async () => {
+    const r = await ana.call('PUT', `/spaces/${anaSpace}/documents/doc_fake/file`, undefined, { raw: Buffer.from('<script>alert(1)</script>') });
     assert.equal(r.status, 400);
-    assert.ok(r.json.error.details.email);
   });
 
-  it('impede e-mail duplicado', async () => {
-    const r = await api('POST', '/auth/register', { name: 'Outra', email: 'KAUA@renapsi.org.br', password: 'Senha1234' });
+  it('compartilha uma pasta como LEITOR: a pessoa vê, baixa, mas não altera', async () => {
+    const sh = await ana.call('POST', '/spaces/share', { fromSpaceId: anaSpace, folderId: 'f_unid', rev: 1 });
+    assert.equal(sh.status, 201);
+    shared = sh.json.spaceId;
+    const own = (await ana.call('GET', '/spaces')).json.spaces;
+    const personal = own.find((s: any) => s.kind === 'personal');
+    assert.equal(personal.data.folders.length, 0, 'a pasta saiu do espaço pessoal');
+    const sp = own.find((s: any) => s.id === shared);
+    assert.equal(sp.name, 'Unidade SP');
+    assert.equal(sp.data.files.f_forn[0].id, 'doc_ana1');
+    assert.equal(sp.data.alerts.root, 60);
+
+    // sem convite, a Bia continua sem acesso
+    assert.equal((await bia.call('GET', '/documents/doc_ana1/file')).status, 404);
+    // só o dono convida
+    assert.equal((await bia.call('POST', `/spaces/${shared}/members`, { email: 'bia@renapsi.org.br', role: 'viewer' })).status, 404);
+    const add = await ana.call('POST', `/spaces/${shared}/members`, { email: 'bia@renapsi.org.br', role: 'viewer' });
+    assert.equal(add.status, 201);
+
+    const bs = (await bia.call('GET', '/spaces')).json.spaces;
+    const seen = bs.find((s: any) => s.id === shared);
+    assert.equal(seen.role, 'viewer');
+    assert.equal(seen.owner.name, 'Ana Lima');
+    const file = await bia.call('GET', '/documents/doc_ana1/file');
+    assert.equal(file.status, 200);
+    assert.ok(file.buf.toString().includes('conteudo-secreto-da-ana'));
+    assert.match(file.headers.get('content-security-policy') || '', /sandbox/);
+
+    const write = await bia.call('PUT', `/spaces/${shared}`, { rev: seen.rev, folders: [], files: { root: [] }, alerts: {} });
+    assert.equal(write.status, 403);
+    assert.equal((await bia.call('PUT', `/spaces/${shared}/documents/doc_b/file`, undefined, { raw: PDF('b') })).status, 403);
+    assert.equal((await bia.call('POST', '/documents/doc_ana1/extract', {})).status, 403);
+    assert.equal((await bia.call('DELETE', `/spaces/${shared}`)).status, 403);
+  });
+
+  it('como EDITOR a pessoa altera; ao ser removida perde o acesso na hora', async () => {
+    await ana.call('PATCH', `/spaces/${shared}/members/${biaId}`, { role: 'editor' });
+    const seen = (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.id === shared);
+    const data = seen.data;
+    data.files.root.push({ id: 'doc_bia1', name: 'Aditivo enviado pela Bia' });
+    assert.equal((await bia.call('PUT', `/spaces/${shared}/documents/doc_bia1/file`, undefined, { raw: PDF('aditivo') })).status, 201);
+    assert.equal((await bia.call('PUT', `/spaces/${shared}`, { rev: seen.rev, ...data })).status, 200);
+
+    assert.equal((await ana.call('DELETE', `/spaces/${shared}/members/${biaId}`)).status, 204);
+    assert.equal((await bia.call('GET', '/documents/doc_ana1/file')).status, 404);
+    assert.ok(!(await bia.call('GET', '/spaces')).json.spaces.some((s: any) => s.id === shared));
+  });
+
+  it('documento excluído leva junto o arquivo', async () => {
+    const sp = (await ana.call('GET', '/spaces')).json.spaces.find((s: any) => s.id === shared);
+    sp.data.files.root = sp.data.files.root.filter((d: any) => d.id !== 'doc_bia1');
+    assert.equal((await ana.call('PUT', `/spaces/${shared}`, { rev: sp.rev, ...sp.data })).status, 200);
+    assert.equal((await ana.call('GET', '/documents/doc_bia1/file')).status, 404);
+  });
+
+  it('detecta conflito de versão', async () => {
+    const r = await ana.call('PUT', `/spaces/${shared}`, { rev: 0, folders: [], files: { root: [] }, alerts: {} });
     assert.equal(r.status, 409);
   });
 
-  it('faz login e recusa senha errada', async () => {
-    assert.equal((await api('POST', '/auth/login', { email: 'kaua@renapsi.org.br', password: 'errada' })).status, 401);
-    const ok = await api('POST', '/auth/login', { email: 'kaua@renapsi.org.br', password: 'Senha1234' });
+  it('trocar a senha encerra as outras sessões', async () => {
+    const other = new Client();
+    await other.call('POST', '/auth/login', { email: 'ana@renapsi.org.br', password: 'SenhaForte123' });
+    assert.equal((await other.call('GET', '/auth/me')).status, 200);
+    assert.equal((await ana.call('POST', '/auth/password', { current: 'SenhaForte123', next: 'OutraSenha456' })).status, 204);
+    assert.equal((await other.call('GET', '/auth/me')).status, 401);
+    assert.equal((await ana.call('GET', '/auth/me')).status, 200, 'a sessão atual continua');
+  });
+
+  it('desativar a conta derruba a sessão imediatamente', async () => {
+    assert.equal((await bia.call('GET', '/auth/me')).status, 200);
+    await admin.call('PATCH', `/users/${biaId}`, { active: false });
+    assert.equal((await bia.call('GET', '/auth/me')).status, 401);
+    assert.equal((await bia.call('POST', '/auth/login', { email: 'bia@renapsi.org.br', password: 'SenhaForte123' })).status, 403);
+  });
+
+  it('bloqueia tentativas repetidas de senha', async () => {
+    const c = new Client();
+    for (let i = 0; i < 5; i++) await c.call('POST', '/auth/login', { email: 'kaua@renapsi.org.br', password: 'errada' + i });
+    const r = await c.call('POST', '/auth/login', { email: 'kaua@renapsi.org.br', password: 'SenhaForte123' });
+    assert.equal(r.status, 429);
+  });
+
+  it('transferência de titularidade só para conta desativada', async () => {
+    assert.equal((await admin.call('POST', `/users/${anaId}/transfer`, { toUserId: adminId })).status, 400);
+    const r = await admin.call('POST', `/users/${biaId}/transfer`, { toUserId: adminId });
+    assert.equal(r.status, 200);
+    const s = (await admin.call('GET', '/spaces')).json.spaces;
+    assert.ok(s.some((x: any) => x.name === 'Arquivos de Bia Souza' && x.role === 'owner'));
+    const audit = await admin.call('GET', '/audit');
+    assert.ok(audit.json.entries.some((e: any) => e.action === 'user.transfer'));
+    assert.ok(audit.json.entries.some((e: any) => e.action === 'file.view'));
+  });
+
+  it('LGPD: a pessoa exporta os próprios dados', async () => {
+    const r = await ana.call('GET', '/me/export');
+    assert.equal(r.status, 200);
+    assert.equal(r.json.account.email, 'ana@renapsi.org.br');
+    assert.ok(r.json.account.terms.acceptedAt);
+    assert.ok(!('passwordHash' in r.json.account));
+    assert.ok(r.json.spaces.length >= 2);
+  });
+
+  it('leitura por IA: só de documento acessível e sem repasse livre', async () => {
+    assert.equal((await ana.call('POST', '/ai/messages', { messages: [] })).status, 404);
+    assert.equal((await ana.call('POST', '/documents/doc_ana1/extract', {})).status, 503); // IA não configurada no teste
+    assert.equal((await admin.call('POST', '/documents/doc_ana1/extract', {})).status, 404);
+  });
+
+  it('busca de colegas devolve só nome e e-mail de contas ativas', async () => {
+    const r = await ana.call('GET', '/directory?q=renapsi');
+    assert.ok(r.json.users.every((u: any) => Object.keys(u).sort().join() === 'email,id,name'));
+    assert.ok(!r.json.users.some((u: any) => u.email === 'bia@renapsi.org.br'), 'conta desativada não aparece');
+    assert.ok(!r.json.users.some((u: any) => u.email === 'ana@renapsi.org.br'), 'não lista a própria pessoa');
+  });
+
+  it('sair encerra a sessão no navegador', async () => {
+    await ana.call('POST', '/auth/logout');
+    assert.equal(ana.cookie, '');
+    assert.equal((await ana.call('GET', '/spaces')).status, 401);
+  });
+
+  it('entra com Google só com e-mail do domínio permitido', async () => {
+    const ok = await outsider.call('POST', '/auth/oauth', { provider: 'google', idToken: await signGoogle({ email: 'novo@renapsi.org.br', email_verified: true, name: 'Pessoa Nova' }) });
     assert.equal(ok.status, 200);
-    assert.ok(ok.json.token);
-  });
-
-  it('exige token nas rotas protegidas', async () => {
-    assert.equal((await api('GET', '/workspace')).status, 401);
-    assert.equal((await api('GET', '/workspace', undefined, 'token-falso')).status, 401);
-  });
-
-  it('salva e recupera o espaço de trabalho com controle de versão', async () => {
-    const empty = await api('GET', '/workspace', undefined, admin);
-    assert.equal(empty.json.rev, 0);
-    const ws = {
-      rev: 0,
-      folders: [{ id: 'u1', name: 'Áurea', children: [{ id: 'r1', name: 'SP', children: [] }] }],
-      files: {
-        root: [],
-        r1: [{ id: 'd1', name: 'Contrato Cristiano', contractType: 'Principal', value: 'R$ 5.000,00', endDate: '2027-04-02', cnpj: ['37.381.902/0001-25'] }],
-      },
-      alerts: { u1: 60 },
-    };
-    const saved = await api('PUT', '/workspace', ws, admin);
-    assert.equal(saved.status, 200);
-    assert.equal(saved.json.rev, 1);
-
-    const got = await api('GET', '/workspace', undefined, admin);
-    assert.equal(got.json.folders[0].children[0].name, 'SP');
-    assert.equal(got.json.files.r1[0].value, 'R$ 5.000,00');
-    assert.deepEqual(got.json.files.r1[0].cnpj, ['37.381.902/0001-25']);
-    assert.equal(got.json.alerts.u1, 60);
-
-    const stale = await api('PUT', '/workspace', ws, admin); // rev 0 já está desatualizado
-    assert.equal(stale.status, 409);
-    assert.equal(stale.json.error.details.rev, 1);
-  });
-
-  it('guarda e devolve o arquivo original', async () => {
-    const pdf = Buffer.from('%PDF-1.4\n% teste\n');
-    const up = await api('PUT', '/documents/d1/file', undefined, admin, { data: pdf, type: 'application/pdf' });
-    assert.equal(up.status, 201);
-    const down = await fetch(base + '/documents/d1/file', { headers: { authorization: `Bearer ${admin}` } });
-    assert.equal(down.status, 200);
-    assert.equal(down.headers.get('content-type'), 'application/pdf');
-    assert.equal(Buffer.from(await down.arrayBuffer()).toString(), pdf.toString());
-  });
-
-  it('recusa formatos não suportados', async () => {
-    const r = await api('PUT', '/documents/d1/file', undefined, admin, { data: Buffer.from('x'), type: 'image/png' });
-    assert.equal(r.status, 400);
-  });
-
-  it('remove o arquivo quando o documento é excluído do espaço', async () => {
-    const saved = await api('PUT', '/workspace', { rev: 1, folders: [], files: { root: [] }, alerts: {} }, admin);
-    assert.equal(saved.json.rev, 2);
-    assert.equal((await api('GET', '/documents/d1/file', undefined, admin)).status, 404);
-  });
-
-  it('informa quando a IA não está configurada', async () => {
-    const r = await api('POST', '/ai/messages', { messages: [{ role: 'user', content: 'oi' }] }, admin);
-    assert.equal(r.status, 503);
-  });
-
-  it('permite ao admin gerenciar usuários e redefinir senha', async () => {
-    const reg = await api('POST', '/auth/register', { name: 'Aline Bezerra', email: 'aline@renapsi.org.br', password: 'Senha1234' });
-    user = reg.json.token; userId = reg.json.user.id;
-    assert.equal(reg.json.user.role, 'user');
-    assert.equal((await api('GET', '/users', undefined, user)).status, 403);
-    const list = await api('GET', '/users', undefined, admin);
-    assert.equal(list.json.users.length, 2);
-    assert.equal((await api('POST', `/users/${userId}/reset-password`, { password: 'NovaSenha9' }, admin)).status, 204);
-    assert.equal((await api('POST', '/auth/login', { email: 'aline@renapsi.org.br', password: 'NovaSenha9' })).status, 200);
-    const audit = await api('GET', '/audit', undefined, admin);
-    assert.ok(audit.json.entries.some((e: any) => e.action === 'auth.password_reset'));
-  });
-
-  it('gera o resumo de relatórios', async () => {
-    const r = await api('GET', '/reports/summary', undefined, admin);
-    assert.equal(r.status, 200);
-    assert.equal(typeof r.json.documents, 'number');
-  });
-
-  it('entra com Google (token válido) e cria a conta sem senha', async () => {
-    const health = await api('GET', '/health');
-    assert.equal(health.json.oauth.google, env.googleClientId);
-    const idToken = await signGoogle({ email: 'novo@renapsi.org.br', email_verified: true, name: 'Pessoa Nova' });
-    const r = await api('POST', '/auth/oauth', { provider: 'google', idToken });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.user.email, 'novo@renapsi.org.br');
-    assert.equal(r.json.user.initials, 'PN');
-    // de novo: mesma conta
-    const again = await api('POST', '/auth/oauth', { provider: 'google', idToken });
-    assert.equal(again.json.user.id, r.json.user.id);
-  });
-
-  it('recusa token do Google emitido para outro aplicativo', async () => {
-    const idToken = await signGoogle({ email: 'x@y.com', email_verified: true, name: 'X' }, 'outro-app');
-    const r = await api('POST', '/auth/oauth', { provider: 'google', idToken });
-    assert.equal(r.status, 401);
-  });
-
-  it('informa quando a Microsoft não está configurada', async () => {
-    const r = await api('POST', '/auth/oauth', { provider: 'microsoft', idToken: 'x'.repeat(40) });
-    assert.equal(r.status, 503);
+    assert.equal(ok.json.user.initials, 'PN');
+    const bad = await new Client().call('POST', '/auth/oauth', { provider: 'google', idToken: await signGoogle({ email: 'x@gmail.com', email_verified: true, name: 'X' }) });
+    assert.equal(bad.status, 403);
+    const wrongAud = await new Client().call('POST', '/auth/oauth', { provider: 'google', idToken: await signGoogle({ email: 'y@renapsi.org.br', email_verified: true, name: 'Y' }, 'outro-app') });
+    assert.equal(wrongAud.status, 401);
   });
 });
