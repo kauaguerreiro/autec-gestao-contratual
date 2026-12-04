@@ -1,5 +1,48 @@
 # Histórico de versões
 
+## [2.0.0] — 2026-12-03
+### Segurança (servidor)
+- **Contratos privados por padrão.** Cada pessoa tem um espaço próprio; ninguém mais vê o conteúdo.
+- **Pastas compartilhadas com permissão:** o dono escolhe quem acessa, como **Leitor** ou **Editor**, e pode remover o acesso a qualquer momento.
+  O servidor confere o papel em cada leitura e gravação (quem não tem acesso recebe 404).
+- **Administradores não acessam contratos.** Aprovam contas, desativam, redefinem senhas, veem a auditoria e,
+  para contas desativadas, transferem as pastas para outra pessoa.
+- **Criptografia em repouso (AES-256-GCM)** do conteúdo, dos nomes de pastas e arquivos e dos próprios PDFs/DOCs.
+  Nova variável obrigatória em produção: `DATA_ENCRYPTION_KEY`.
+- **Contas:** só e-mail corporativo (`ALLOWED_EMAIL_DOMAINS`), aprovação de novos cadastros, senha de 10+ caracteres
+  com letras e números, bcrypt custo 12, bloqueio após 5 tentativas erradas.
+- **Sessão em cookie httpOnly** (`SameSite=Strict`, `Secure`) com proteção CSRF e revogação imediata
+  (troca de senha, desativação, "sair de todos os aparelhos").
+- **IA sem repasse livre:** instruções fixas no servidor, só para documentos que a pessoa pode editar, com limite por hora.
+- Arquivos conferidos pelo conteúdo (não pela extensão) e servidos em sandbox; cabeçalhos HSTS, CSP mais restrita,
+  `no-referrer`, `no-store`.
+### LGPD
+- Aceite dos Termos e da Política registrado com data e versão; novo aceite quando a versão muda.
+- "Baixar meus dados" (portabilidade), auditoria de acessos com retenção configurável, textos de privacidade atualizados.
+- Guia `docs/SEGURANCA.md` com as proteções e as responsabilidades da empresa.
+### Migração
+- Bases 1.x são migradas automaticamente: os dados antigos (que eram visíveis para todos) vão para o espaço **pessoal
+  do primeiro administrador**, já criptografados, e os arquivos em texto aberto são apagados.
+### API
+- Novas rotas `/spaces`, `/spaces/:id/members`, `/directory`, `/documents/:id/extract`, `/me/export`.
+  Removidas `/workspace` e `/ai/messages`. Veja `docs/API.md`.
+
+## [1.3.1] — 2026-11-29
+### Corrigido
+- **Dados separados por conta no modo local** (GitHub Pages): cada usuário vê só os próprios contratos.
+  Os dados das versões anteriores (guardados numa chave única) passam para a primeira conta que entrar.
+- **Senhas no modo local** agora usam PBKDF2-SHA256 com sal por usuário. Contas antigas são atualizadas
+  automaticamente no próximo login. A sessão salva não guarda mais o hash da senha.
+- **"Esqueceu a senha?" no modo local** não permite mais assumir a conta de outra pessoa: redefinir a senha
+  apaga os contratos daquela conta neste navegador (com aviso e confirmação).
+- **Leitura por IA sem chave configurada**: os documentos ficam como "não lidos" (e não "falhou"), a mensagem
+  explica que falta a chave da Anthropic e a tela de configuração abre automaticamente. Ao salvar a chave,
+  os pendentes são lidos.
+- Botões **Google / Microsoft** só aparecem quando o Client ID está configurado.
+- Contrato **preenchido à mão** deixa de aparecer como "Não lido / Leitura pela IA falhou".
+- Cadastro: aviso quando falta marcar o aceite dos Termos de Uso.
+- Administração: "Redefinir senha" funcionava mal com nomes que têm apóstrofo (ex.: D'Ávila).
+
 ## [1.3.0] — 2026-10-31
 ### Adicionado
 - **Histórico do contrato** no detalhamento: linha do tempo principal → aditivos → distrato (mesmo CNPJ),

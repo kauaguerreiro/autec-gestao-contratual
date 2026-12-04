@@ -11,10 +11,20 @@ services:
       mountPath: /data
       sizeGB: 1
     envVars:
+      - key: NODE_ENV
+        value: production
       - key: JWT_SECRET
         generateValue: true
+      # Chave da criptografia dos contratos. GUARDE UMA CÓPIA SEGURA (Render › Environment):
+      # sem ela os dados não podem ser recuperados. Nunca troque depois de começar a usar.
+      - key: DATA_ENCRYPTION_KEY
+        generateValue: true
+      - key: ALLOWED_EMAIL_DOMAINS
+        value: renapsi.org.br
+      - key: REQUIRE_APPROVAL
+        value: "true"
       - key: ALLOW_SIGNUP
-        value: "false"
+        value: "true"
       - key: ORG_NAME
         value: Autec
       - key: GOOGLE_CLIENT_ID

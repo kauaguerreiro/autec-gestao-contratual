@@ -36,7 +36,7 @@ Para ativar a leitura por IA, coloque sua chave em `backend/.env` (`ANTHROPIC_AP
 | Modo | Quando acontece | Onde ficam os dados |
 |---|---|---|
 | **Servidor** | O site é aberto pelo back-end (`npm run dev` ou servidor publicado) | Banco de dados e pasta de arquivos do servidor, compartilhados pela equipe |
-| **Local** | O `index.html` é aberto sem back-end (ex.: GitHub Pages, ou abrindo o arquivo direto) | Apenas no navegador de quem está usando — ideal para demonstração |
+| **Local** | O `index.html` é aberto sem back-end (ex.: GitHub Pages, ou abrindo o arquivo direto) | Apenas no navegador de quem está usando — **só para demonstração, não use contratos reais** |
 
 A detecção é automática (`frontend/js/api.js`).
 
@@ -99,10 +99,14 @@ No VS Code: **Terminal › Executar Tarefa…** lista as mesmas ações, e **F5*
 - [Login com Google e Microsoft](docs/LOGIN_SOCIAL.md)
 - [Publicar e atualizar no GitHub (GitHub Desktop)](docs/GITHUB.md)
 - [Como contribuir (fluxo Git)](CONTRIBUTING.md)
+- [Segurança e LGPD](docs/SEGURANCA.md)
 - [Próximos passos](docs/ROADMAP.md) · [Histórico de versões](CHANGELOG.md)
 
-## Segurança
+## Segurança e LGPD
 
-- Nunca versione o arquivo `backend/.env` (já está no `.gitignore`).
-- Em produção, defina um `JWT_SECRET` longo e aleatório e use HTTPS.
-- Faça backup periódico da pasta `backend/data/` (banco + arquivos dos contratos).
+- **Privado por padrão:** cada pessoa vê só os próprios contratos. Pastas são compartilhadas pelo dono, com acesso de **Leitor** ou **Editor**; o servidor confere a permissão em cada acesso. Administradores **não** veem contratos.
+- **Criptografia:** contratos, nomes de pastas e arquivos ficam criptografados (AES-256-GCM) no servidor; HTTPS em trânsito.
+- **Contas:** só e-mail corporativo, aprovação pelo administrador, senhas com bcrypt, bloqueio após tentativas erradas, sessão em cookie httpOnly com revogação imediata.
+- **Auditoria e LGPD:** registro de acessos, aceite dos termos com versão, exportação dos próprios dados.
+- Detalhes, responsabilidades da empresa e configuração de produção: [docs/SEGURANCA.md](docs/SEGURANCA.md).
+- Nunca versione o arquivo `backend/.env` e guarde `DATA_ENCRYPTION_KEY` num cofre de senhas.
