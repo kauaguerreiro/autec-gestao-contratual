@@ -1,42 +1,50 @@
 import { env } from '../config/env.js';
 import { HttpError } from '../utils/HttpError.js';
-
-export interface AiMessageRequest {
-  system?: string;
-  messages: Array<{ role: 'user' | 'assistant'; content: unknown }>;
-  max_tokens?: number;
-}
+import { EXTRACT_SYSTEM, OBJECT_SYSTEM } from './aiPrompts.js';
 
 /**
- * Intermediário seguro para a API da Anthropic (Claude).
- * A chave ANTHROPIC_API_KEY fica apenas no servidor; o navegador nunca a vê.
+ * Leitura de contratos com a API da Anthropic (Claude).
+ * - A chave ANTHROPIC_API_KEY fica só no servidor.
+ * - As instruções (prompts) são fixas e ficam no servidor: o navegador não consegue usar a chave para outra finalidade.
+ * - Só são enviados à IA documentos que a pessoa pode editar (checado no controlador).
  */
 export class AiService {
   get configured(): boolean {
     return !!env.anthropicApiKey;
   }
 
-  async message(req: AiMessageRequest): Promise<unknown> {
-    if (!this.configured) throw new HttpError(503, 'IA não configurada no servidor. Defina ANTHROPIC_API_KEY no arquivo .env.');
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+  /** Extrai os dados de um contrato. PDF vai como documento; DOC/DOCX como texto já extraído. */
+  async extract(input: { pdf?: Buffer; text?: string; fileName: string }) {
+    const ask = { type: 'text', text: `Arquivo: "${input.fileName.slice(0, 200)}". Extraia os dados deste contrato no formato JSON solicitado.` };
+    const content = input.pdf
+      ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: input.pdf.toString('base64') } }, ask]
+      : [{ type: 'text', text: `<documento>\n${(input.text ?? '').slice(0, 180_000)}\n</documento>` }, ask];
+    return this.call(EXTRACT_SYSTEM, content, 1000);
+  }
+
+  /** Resume o objeto do contrato em um rótulo curto. */
+  async shortObject(text: string) {
+    return this.call(OBJECT_SYSTEM, [{ type: 'text', text: text.slice(0, 4000) }], 60);
+  }
+
+  async test() {
+    return this.call('Responda apenas {"ok":true}', [{ type: 'text', text: 'teste' }], 20);
+  }
+
+  private async call(system: string, content: unknown[], maxTokens: number): Promise<{ text: string; usage: unknown }> {
+    if (!this.configured) throw new HttpError(503, 'A leitura por IA não está configurada no servidor (ANTHROPIC_API_KEY).');
+    const res = await fetch(env.anthropicBaseUrl + '/v1/messages', {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': env.anthropicApiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: env.anthropicModel,
-        max_tokens: Math.min(Math.max(Number(req.max_tokens) || 1000, 1), 4000),
-        ...(req.system ? { system: req.system } : {}),
-        messages: req.messages,
-      }),
+      headers: { 'content-type': 'application/json', 'x-api-key': env.anthropicApiKey, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: env.anthropicModel, max_tokens: maxTokens, system, messages: [{ role: 'user', content }] }),
     });
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = data?.error?.message || `Erro ${res.status} no serviço de IA`;
-      throw new HttpError(res.status === 401 || res.status === 403 ? 502 : res.status, msg);
+      const msg = res.status === 429 ? 'Limite de uso da IA atingido, tente novamente em instantes' : 'Falha no serviço de IA';
+      console.error('Anthropic', res.status, data?.error?.message);
+      throw new HttpError(res.status === 429 ? 429 : 502, msg);
     }
-    return data;
+    const text = (data.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');
+    return { text, usage: data.usage };
   }
 }
