@@ -6,7 +6,12 @@ const ACCOUNT={tab:'conta'};
 const AUDIT_LBL={
   'auth.login':'Entrou no sistema','auth.login_failed':'Tentativa de login recusada','auth.register':'Criou a conta',
   'auth.password_changed':'Trocou a própria senha','auth.password_reset':'Redefiniu a senha de um usuário',
-  'workspace.save':'Salvou alterações','file.upload':'Enviou um arquivo','ai.message':'Usou a leitura por IA','user.update':'Alterou um usuário'
+  'workspace.save':'Salvou alterações','file.upload':'Enviou um arquivo','ai.message':'Usou a leitura por IA','user.update':'Alterou um usuário',
+  'space.save':'Salvou alterações','file.view':'Abriu um arquivo','ai.extract':'Leu um contrato com IA','ai.object':'Resumiu o objeto com IA',
+  'space.share':'Compartilhou uma pasta','space.rename':'Renomeou pasta compartilhada','space.delete':'Excluiu pasta compartilhada',
+  'member.add':'Deu acesso a uma pasta','member.role':'Alterou o acesso de alguém','member.remove':'Removeu o acesso de alguém','member.leave':'Saiu de uma pasta compartilhada',
+  'user.approve':'Aprovou uma conta','user.transfer':'Transferiu os arquivos de uma conta','auth.logout_all':'Saiu de todos os aparelhos',
+  'auth.terms_accepted':'Aceitou os termos','data.export':'Baixou os próprios dados (LGPD)'
 };
 
 function isAdmin(){ return (getSession()?.role||'')==='Administrador'; }
@@ -33,16 +38,33 @@ function renderAccountTab(){
   document.getElementById('accBody').innerHTML=`
     <div class="acc-section-title">Trocar senha</div>
     <div class="modal-label">Senha atual</div><input class="modal-input" type="password" id="acc_cur" autocomplete="current-password">
-    <div class="modal-label">Nova senha</div><input class="modal-input" type="password" id="acc_new" autocomplete="new-password" placeholder="Mínimo de 8 caracteres">
+    <div class="modal-label">Nova senha</div><input class="modal-input" type="password" id="acc_new" autocomplete="new-password" placeholder="Mínimo de 10 caracteres, com letras e números">
     <div class="modal-label">Confirmar nova senha</div><input class="modal-input" type="password" id="acc_new2" autocomplete="new-password">
     <div class="modal-err" id="acc_err"></div>
-    <div class="modal-actions"><button class="btn-save" onclick="saveOwnPassword()">Salvar nova senha</button></div>`;
+    <div class="modal-actions"><button class="btn-save" onclick="saveOwnPassword()">Salvar nova senha</button></div>
+    <div class="acc-section-title" style="margin-top:22px">Privacidade e segurança</div>
+    <p class="acc-note">Seus contratos são privados: só você e as pessoas com quem você compartilhar uma pasta têm acesso. Nem os administradores veem o conteúdo.</p>
+    <div class="modal-actions" style="flex-wrap:wrap">
+      <button class="btn-ghost" onclick="downloadMyData()">Baixar meus dados (LGPD)</button>
+      <button class="btn-ghost" onclick="logoutEverywhere()">Sair de todos os aparelhos</button>
+    </div>`;
+}
+async function downloadMyData(){
+  try{
+    const blob=await API.exportMyData();
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='meus-dados-autec.json'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }catch(e){ showToast(e.message,'var(--red)'); }
+}
+async function logoutEverywhere(){
+  try{ await API.logoutAll(); closeModal(); logout(); showToast('Você saiu de todos os aparelhos','var(--green)'); }
+  catch(e){ showToast(e.message,'var(--red)'); }
 }
 async function saveOwnPassword(){
   const cur=document.getElementById('acc_cur').value, n1=document.getElementById('acc_new').value, n2=document.getElementById('acc_new2').value;
   const err=document.getElementById('acc_err'); const fail=m=>{err.textContent=m; err.style.display='block';};
   err.style.display='none';
-  if(n1.length<8) return fail('A nova senha precisa ter pelo menos 8 caracteres.');
+  const pp=passProblem(n1); if(pp) return fail(pp+'.');
   if(n1!==n2) return fail('As senhas não coincidem.');
   try{ await API.changePassword(cur,n1); closeModal(); showToast('Senha alterada com sucesso','var(--green)'); }
   catch(e){ fail(e.message); }
@@ -52,31 +74,57 @@ async function renderUsersTab(){
   const body=document.getElementById('accBody');
   try{
     const users=await API.users(); const me=getSession()?.id;
-    body.innerHTML=`<div class="acc-section-title">${users.length} usuário${users.length!==1?'s':''} na organização</div>
-      <div class="acc-users">${users.map(u=>`<div class="acc-user ${u.active?'':'off'}">
+    USERS_CACHE=users;
+    const pend=users.filter(u=>u.pending).length;
+    body.innerHTML=`<div class="acc-section-title">${users.length} usuário${users.length!==1?'s':''} na organização${pend?` · <span style="color:var(--amber)">${pend} aguardando aprovação</span>`:''}</div>
+      <p class="acc-note" style="margin-top:-4px">Administradores gerenciam contas, mas <b>não têm acesso aos contratos</b> de ninguém.</p>
+      <div class="acc-users">${users.map(u=>u.pending?`<div class="acc-user pending">
+        <div class="acc-avatar sm">${esc(u.initials)}</div>
+        <div class="acc-user-main"><b>${esc(u.name)}</b><span>${esc(u.email)} · cadastrou-se em ${fmtDate((u.createdAt||'').slice(0,10))}</span></div>
+        <button class="btn-save acc-btn" onclick="approveUser(${u.id})">Aprovar</button>
+        <button class="btn-ghost acc-btn danger" onclick="toggleUser(${u.id},false)">Recusar</button>
+      </div>`:`<div class="acc-user ${u.active?'':'off'}">
         <div class="acc-avatar sm">${esc(u.initials)}</div>
         <div class="acc-user-main"><b>${esc(u.name)}${u.id===me?' <em>(você)</em>':''}</b><span>${esc(u.email)} · último acesso ${u.lastLoginAt?fmtDate(u.lastLoginAt.slice(0,10)):'—'}</span></div>
         <select class="modal-input acc-role" ${u.id===me?'disabled':''} onchange="setUserRole(${u.id},this.value)">
           <option value="user" ${u.role==='user'?'selected':''}>Usuário</option><option value="admin" ${u.role==='admin'?'selected':''}>Administrador</option></select>
         <button class="btn-ghost acc-btn" data-name="${esc(u.name)}" onclick="askResetPassword(${u.id},this.dataset.name)">Redefinir senha</button>
         ${u.id===me?'':`<button class="btn-ghost acc-btn ${u.active?'danger':''}" onclick="toggleUser(${u.id},${!u.active})">${u.active?'Desativar':'Reativar'}</button>`}
+        ${!u.active?`<button class="btn-ghost acc-btn" onclick="askTransfer(${u.id})">Transferir arquivos</button>`:''}
       </div>`).join('')}</div>
-      <p class="acc-note">Novos usuários entram pela tela de login (<b>Criar conta</b>) quando o cadastro está liberado no servidor (<code>ALLOW_SIGNUP</code>).</p>`;
+      <p class="acc-note">Novas pessoas se cadastram pela tela de login com o e-mail corporativo e aparecem aqui para aprovação. Ao desativar alguém, as sessões dela são encerradas na hora.</p>`;
   }catch(e){ body.innerHTML=`<div class="modal-err" style="display:block">${esc(e.message)}</div>`; }
+}
+let USERS_CACHE=[];
+async function approveUser(id){ try{ await API.approveUser(id); showToast('Conta aprovada','var(--green)'); renderUsersTab(); }catch(e){ showToast(e.message,'var(--red)'); } }
+function askTransfer(id){
+  const from=USERS_CACHE.find(u=>u.id===id); const me=getSession()?.id;
+  const opts=USERS_CACHE.filter(u=>u.active&&!u.pending&&u.id!==id);
+  document.getElementById('accBody').innerHTML=`<div class="acc-section-title">Transferir os arquivos de ${esc(from?.name||'')}</div>
+    <p class="acc-note">Use quando a pessoa saiu da empresa. As pastas dela (pessoais e compartilhadas que ela criou) passam para a conta escolhida, que vira dona. A ação fica registrada na auditoria.</p>
+    <div class="modal-label">Transferir para</div>
+    <select class="modal-input" id="acc_to">${opts.map(u=>`<option value="${u.id}">${esc(u.name)} (${esc(u.email)})${u.id===me?' — você':''}</option>`).join('')}</select>
+    <div class="modal-err" id="acc_err"></div>
+    <div class="modal-actions"><button class="btn-save" onclick="doTransfer(${id})">Transferir</button><button class="btn-ghost" onclick="renderUsersTab()">Voltar</button></div>`;
+}
+async function doTransfer(id){
+  const to=Number(document.getElementById('acc_to')?.value); const err=document.getElementById('acc_err');
+  try{ const r=await API.transferUser(id,to); showToast(`${r.spaces} pasta${r.spaces!==1?'s':''} transferida${r.spaces!==1?'s':''}`,'var(--green)'); renderUsersTab(); if(to===getSession()?.id) applyWorkspace(await API.loadSpaces()); }
+  catch(e){ err.textContent=e.message; err.style.display='block'; }
 }
 async function setUserRole(id,role){ try{ await API.updateUser(id,{role}); showToast('Perfil atualizado','var(--green)'); }catch(e){ showToast(e.message,'var(--red)'); renderUsersTab(); } }
 async function toggleUser(id,active){ try{ await API.updateUser(id,{active}); showToast(active?'Usuário reativado':'Usuário desativado — não consegue mais entrar','var(--green)'); renderUsersTab(); }catch(e){ showToast(e.message,'var(--red)'); } }
 function askResetPassword(id,name){
   const body=document.getElementById('accBody');
   body.innerHTML=`<div class="acc-section-title">Nova senha para ${esc(name)}</div>
-    <div class="modal-label">Nova senha</div><input class="modal-input" type="text" id="acc_reset" autocomplete="off" placeholder="Mínimo de 8 caracteres">
+    <div class="modal-label">Nova senha</div><input class="modal-input" type="text" id="acc_reset" autocomplete="off" placeholder="Mínimo de 10 caracteres, com letras e números">
     <p class="acc-note" style="margin-top:-6px">Envie a senha à pessoa por um canal seguro e peça que ela a troque em <b>Minha conta</b>.</p>
     <div class="modal-err" id="acc_err"></div>
     <div class="modal-actions"><button class="btn-save" onclick="doResetUser(${id})">Redefinir</button><button class="btn-ghost" onclick="renderUsersTab()">Voltar</button></div>`;
 }
 async function doResetUser(id){
   const v=document.getElementById('acc_reset').value; const err=document.getElementById('acc_err');
-  if(v.length<8){err.textContent='Mínimo de 8 caracteres.'; err.style.display='block'; return;}
+  const pp=passProblem(v); if(pp){err.textContent=pp+'.'; err.style.display='block'; return;}
   try{ await API.resetPassword(id,v); showToast('Senha redefinida','var(--green)'); renderUsersTab(); }
   catch(e){ err.textContent=e.message; err.style.display='block'; }
 }

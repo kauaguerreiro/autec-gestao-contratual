@@ -36,15 +36,10 @@ Regras: ignore páginas de log/registro de assinaturas eletrônicas (Clicksign, 
 
 async function callClaude(content,maxTokens=1000,system=AI_SYSTEM){
   // modo servidor: a chamada passa pelo back-end, que guarda a chave da Anthropic
+  // modo servidor: só existem chamadas específicas (as instruções ficam no servidor)
   if(API.online){
-    if(!API.ai) throw noKeyError();
-    try{
-      const data=await API.aiMessage({system,max_tokens:maxTokens,messages:[{role:'user',content}]});
-      return (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
-    }catch(e){
-      const err=new Error(e.message); err.status=e.status;
-      err.code=e.status===503?'auth':e.status===0?'network':'http'; throw err;
-    }
+    if(system===OBJ_SYSTEM) return serverAI(()=>API.shortObject(content[0].text));
+    return serverAI(()=>API.aiTest().then(()=>'{"ok":true}'));
   }
   const cfg=getAICfg();
   // sem chave a Anthropic recusa a chamada e o navegador só mostra "sem conexão": avisa o motivo real
@@ -63,6 +58,25 @@ async function callClaude(content,maxTokens=1000,system=AI_SYSTEM){
   }
   const data=await res.json();
   return (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
+}
+
+/** Converte erros do servidor nos códigos usados pela fila da IA. */
+async function serverAI(fn){
+  if(!API.ai) throw noKeyError();
+  try{ return await fn(); }
+  catch(e){
+    if(e.status===503) throw noKeyError();
+    const err=new Error(e.message); err.status=e.status;
+    err.code=e.status===0?'network':e.status===400?'read':'http'; throw err;
+  }
+}
+/** Texto de um DOC/DOCX (o servidor recebe o texto; PDFs ele lê direto do arquivo guardado). */
+async function docText(f,blob){
+  const buf=await blob.arrayBuffer(); let text='';
+  if((f.type||'').toLowerCase()==='docx'){ const xml=await unzipEntry(buf,'word/document.xml'); if(xml) text=xmlToText(xml); }
+  if(!text) text=legacyDocText(buf);
+  if(text.length<80){const e=new Error('Não foi possível ler o texto deste arquivo. Converta para PDF e envie novamente.'); e.code='read'; throw e;}
+  return text;
 }
 
 // ---------- leitura do arquivo ----------
@@ -168,7 +182,7 @@ let objRefining=false;
 async function refineObjects(){
   if(objRefining) return; objRefining=true;
   try{
-    const list=allFilesList().filter(f=>f.object&&wordCount(f.object)>8&&!f.objRefined);
+    const list=allFilesList().filter(f=>f.object&&wordCount(f.object)>8&&!f.objRefined&&canEditFile(f.id));
     for(const f of list){
       try{
         const out=(await callClaude([{type:'text',text:f.objectFull||f.object}],60,OBJ_SYSTEM)).trim().split('\n')[0].replace(/^["'“”]+|["'“”.]+$/g,'').trim();
@@ -273,7 +287,7 @@ function applyAIResult(f,r){
 // ---------- fila de processamento ----------
 const aiQueue=[]; let aiRunning=false, aiConfigPrompted=false;
 function enqueueAI(id){
-  const f=findFile(id); if(!f||!f.hasBlob) return;
+  const f=findFile(id); if(!f||!f.hasBlob||!canEditFile(id)) return;
   f.processing='processing'; f.aiError='';
   if(!aiQueue.includes(id)) aiQueue.push(id);
   saveData(); refreshAll(); if(S.file===id) openFileDrawer(f);
@@ -284,10 +298,17 @@ async function runAIQueue(){
   while(aiQueue.length){
     const id=aiQueue.shift(); const f=findFile(id); if(!f) continue;
     try{
-      const blob=await blobDB.get(id);
-      if(!blob) throw Object.assign(new Error('Arquivo original não encontrado neste navegador'),{code:'read'});
-      const content=await buildAIContent(f,blob);
-      const out=await callClaude(content);
+      let out;
+      if(API.online){
+        if(!API.ai) throw noKeyError();
+        const isPdf=(f.type||'pdf').toLowerCase()==='pdf';
+        const text=isPdf?null:await docText(f,await blobDB.get(id));
+        out=await serverAI(()=>API.extract(id,text));
+      } else {
+        const blob=await blobDB.get(id);
+        if(!blob) throw Object.assign(new Error('Arquivo original não encontrado neste navegador'),{code:'read'});
+        out=await callClaude(await buildAIContent(f,blob));
+      }
       applyAIResult(f,parseAIJson(out));
       relinkAll();
       if(!f.objRefined) setTimeout(refineObjects,0);

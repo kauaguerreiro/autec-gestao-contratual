@@ -231,8 +231,15 @@ function dndStart(e,key){
   e.dataTransfer.setData('text/plain',dndKeys.length+' item(ns)');
 }
 function dndEnd(){dndKeys=null; document.querySelectorAll('.drop-target').forEach(x=>x.classList.remove('drop-target'));}
+/** Itens só se movem dentro do mesmo espaço (para outro espaço, use Compartilhar). */
+function sameSpaceMove(keys,target){
+  if(!API.online) return true;
+  const t=spaceOfFolder(target); if(!t||t.role==='viewer') return false;
+  return keys.every(k=>{ const id=k.slice(2); if(k.startsWith('d:')&&isSharedRoot(id)) return false; const s=k.startsWith('d:')?spaceOfFolder(id):spaceOfFile(id); return s&&s.id===t.id; });
+}
 function canDropInto(target){
   if(!dndKeys) return false;
+  if(!sameSpaceMove(dndKeys,target)) return false;
   return dndKeys.every(k=>{
     const id=k.slice(2);
     if(k.startsWith('d:')) return target!==id && !(target!=='root'&&isDescendant(id,target));
@@ -258,6 +265,7 @@ function canDropIntoKeys(keys,target){const k=dndKeys; dndKeys=keys; const ok=ca
 // ---------- mover ----------
 function parentOfFolder(id){const p=getFolderPath(id)||[]; return p.length>1?p[p.length-2].id:'root';}
 function moveItems(keys,target){
+  if(!sameSpaceMove(keys,target)){ showToast('Não é possível mover para essa pasta: ela pertence a outro espaço ou é somente leitura','var(--amber)'); return; }
   let moved=0, skipped=0;
   for(const k of keys){
     const id=k.slice(2);
@@ -284,14 +292,14 @@ let moveTarget=null;
 function openMoveModal(){
   const keys=[...S.sel]; if(!keys.length) return;
   moveTarget=null;
-  const blocked=id=>keys.some(k=>k.startsWith('d:')&&(k.slice(2)===id||isDescendant(k.slice(2),id)));
+  const blocked=id=>keys.some(k=>k.startsWith('d:')&&(k.slice(2)===id||isDescendant(k.slice(2),id)))||!sameSpaceMove(keys,id);
   const rows=[];
   (function walk(nodes,depth){nodes.forEach(n=>{rows.push({id:n.id,name:n.name,depth,off:blocked(n.id)}); walk(n.children||[],depth+1);});})(DATA.folders,1);
   makeModal(`<div class="modal" style="width:min(460px,92vw)">
     <div class="modal-title">Mover ${keys.length} ${keys.length>1?'itens':'item'}</div>
     <div class="modal-sub">Escolha a pasta de destino.</div>
     <div class="mv-list">
-      <button class="mv-item" data-id="root" onclick="pickMove('root',this)" style="padding-left:12px">${FOLDER_SVG(18)}<span>Todos os arquivos</span></button>
+      <button class="mv-item" data-id="root" ${sameSpaceMove(keys,'root')?'':'disabled'} onclick="pickMove('root',this)" style="padding-left:12px">${FOLDER_SVG(18)}<span>Todos os arquivos</span></button>
       ${rows.map(r=>`<button class="mv-item" data-id="${r.id}" ${r.off?'disabled':''} onclick="pickMove('${r.id}',this)" style="padding-left:${12+r.depth*18}px">${FOLDER_SVG(18)}<span>${esc(r.name)}</span></button>`).join('')}
     </div>
     <div class="modal-actions">
@@ -313,6 +321,8 @@ function renameSelected(){
 }
 function confirmDeleteSelected(){
   const keys=[...S.sel]; if(!keys.length) return;
+  if(keys.some(k=>k.startsWith('d:')&&isSharedRoot(k.slice(2)))){ showToast('Para excluir uma pasta compartilhada, use o botão de excluir dela','var(--amber)'); return; }
+  if(!keys.every(k=>k.startsWith('d:')?canEditFolder(k.slice(2)):canEditFile(k.slice(2)))){ showToast('Você tem acesso somente para leitura em parte dos itens','var(--amber)'); return; }
   const nFold=keys.filter(k=>k.startsWith('d:')).length, nFile=keys.length-nFold;
   const inner=keys.filter(k=>k.startsWith('d:')).reduce((s,k)=>s+countFiles(k.slice(2)),0);
   makeModal(`<div class="modal" style="max-width:420px">
@@ -374,6 +384,8 @@ function showToast(msg,color='var(--green)'){
 // ══════════════════════════════════════════════
 function openEditFolderModal(id){
   const folder=findFolder(id); if(!folder) return;
+  if(isSharedRoot(id)){ if((spaceMeta(folder.space.id)||{}).role!=='owner'){ showToast('Só o dono pode renomear esta pasta','var(--amber)'); return; } }
+  else if(!guardEdit(id)) return;
   const ex=document.getElementById('lxModal'); if(ex) ex.remove();
   const ov=document.createElement('div');
   ov.id='lxModal'; ov.className='modal-overlay';
@@ -398,10 +410,11 @@ function openEditFolderModal(id){
   setTimeout(()=>{const inp=document.getElementById('ef_name'); if(inp){inp.focus();inp.select();}},50);
 }
 
-function doEditFolder(id){
+async function doEditFolder(id){
   const folder=findFolder(id); if(!folder) return;
   const name=(document.getElementById('ef_name')?.value||'').trim();
   if(!name){document.getElementById('ef_name')?.focus(); return;}
+  if(isSharedRoot(id)){ if(!(await renameSharedRoot(id,name))) return; closeModal(); refreshAll(); showToast(`Pasta renomeada para "${name}"`,'var(--green)'); return; }
   folder.name=name;
   saveData(); closeModal();
   refreshAll();
@@ -410,6 +423,8 @@ function doEditFolder(id){
 
 function confirmDeleteFolder(id){
   const folder=findFolder(id); if(!folder) return;
+  if(isSharedRoot(id)){ return (spaceMeta(folder.space.id)||{}).role==='owner'?confirmDeleteSpace(folder.space.id):confirmLeaveSpace(folder.space.id); }
+  if(!guardEdit(id)) return;
   const cnt=countFiles(id);
   const ex=document.getElementById('lxModal'); if(ex) ex.remove();
   const ov=document.createElement('div');
@@ -470,6 +485,7 @@ function doDeleteFolder(id){
 //  DELETE (document)
 function confirmDelete(id){
   const f=findFile(id); if(!f) return;
+  if(!guardEditFile(id)) return;
   const ex=document.getElementById('lxModal'); if(ex) ex.remove();
   const ov=document.createElement('div');
   ov.id='lxModal'; ov.className='modal-overlay';
@@ -508,6 +524,7 @@ function doDelete(id){
 // ══════════════════════════════════════════════
 function openEditModal(id){
   const f=findFile(id); if(!f) return;
+  if(!guardEditFile(id)) return;
   const ex=document.getElementById('lxModal'); if(ex) ex.remove();
   const ov=document.createElement('div');
   ov.id='lxModal'; ov.className='modal-overlay';

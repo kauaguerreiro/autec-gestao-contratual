@@ -144,6 +144,7 @@ function buildNavTree(nodes,level=0){
         </span>
         <span class="tree-icon" style="color:${isAct?'var(--gold)':'var(--t3)'}">${icon}</span>
         <span class="tree-label">${esc(n.name)}</span>
+        ${n.space?`<span class="tree-shared" title="${n.space.role==='owner'?'Você compartilhou esta pasta':'Compartilhada por '+esc(n.space.owner||'')+' · '+(ROLE_LBL[n.space.role]||'')}">${n.space.role==='viewer'?IC_EYE:IC_SHARE}</span>`:''}
         ${cnt>0?`<span class="tree-count">${cnt}</span>`:''}
         <span class="tree-item-actions" onclick="event.stopPropagation()">
           <button class="tree-action-btn" title="Renomear" onclick="openEditFolderModal('${n.id}')">

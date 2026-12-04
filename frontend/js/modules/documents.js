@@ -101,6 +101,7 @@ async function openDocument(id){
 // ══════════════════════════════════════════════
 function saveDrawer(id){
   const f=findFile(id); if(!f) return;
+  if(!guardEditFile(id)) return;
   const v=x=>(document.getElementById(x)?.value||'').trim();
   const start=parseDateInput(v('dr_start')), end=parseDateInput(v('dr_end'));
   if(start===null){showToast('Data de início inválida — use DD/MM/AAAA','var(--red)'); document.getElementById('dr_start')?.focus(); return;}
@@ -142,6 +143,7 @@ function exportAllReport(){exportCSV(allFilesList(),`autec-contratos-${todayISO(
 //  ALERTAS DE VENCIMENTO
 // ══════════════════════════════════════════════
 function openAlertModal(fid){
+  if(!guardEdit(fid)) return;
   const folder=findFolder(fid); if(!folder) return;
   const cur=DATA.alerts[fid]||'';
   const ov=makeModal(`<div class="modal" style="max-width:400px">

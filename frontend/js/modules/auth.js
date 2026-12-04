@@ -45,6 +45,18 @@ async function checkUserPassword(u,pass){
   return true;
 }
 
+/** No servidor a senha precisa de 10+ caracteres com letras e números (no modo local, 8). */
+function passProblem(p){
+  if(!API.online) return p.length<8?'Mínimo de 8 caracteres':null;
+  if(p.length<10) return 'Mínimo de 10 caracteres';
+  if(!/[a-zA-Z]/.test(p)||!/\d/.test(p)) return 'Use letras e números';
+  return null;
+}
+function domainProblem(email){
+  const d=(API.online&&API.domains)||[]; if(!d.length) return null;
+  return d.includes((email.split('@')[1]||'').toLowerCase())?null:'Use seu e-mail corporativo ('+d.map(x=>'@'+x).join(', ')+')';
+}
+
 let authTab = 'login';
 let pwVisible = {login:false, register:false, confirm:false};
 
@@ -121,7 +133,7 @@ function renderAuthForm(){
         <div class="auth-label">Senha</div>
         <div class="auth-input-wrap">
           <svg class="auth-input-icon" width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1.5" y="5" width="11" height="8" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M4.5 5V3.5a2.5 2.5 0 015 0V5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-          <input class="auth-input has-icon has-eye" id="rg_pass" type="password" placeholder="Mín. 8 caracteres" oninput="updateStrength();validateRegister()">
+          <input class="auth-input has-icon has-eye" id="rg_pass" type="password" placeholder="${API.online?'Mín. 10 caracteres, com letras e números':'Mín. 8 caracteres'}" oninput="updateStrength();validateRegister()">
           <span class="auth-eye" onclick="toggleEye('rg_pass','rg_eye')" id="rg_eye">${eyeIcon(false)}</span>
         </div>
         <div class="strength-bar" id="strengthBar">
@@ -215,7 +227,7 @@ function validateRegister(){
   const confirm=document.getElementById('rg_confirm')?.value||'';
   const terms=document.getElementById('rg_terms')?.checked;
   const btn=document.getElementById('rg_btn');
-  const filled = name.length>1 && /\S+@\S+\.\S+/.test(email) && pass.length>=8 && pass===confirm;
+  const filled = name.length>1 && /\S+@\S+\.\S+/.test(email) && !passProblem(pass) && pass===confirm;
   const valid = filled && terms;
   if(btn) btn.disabled = !valid;
   const hint=document.getElementById('rg_terms_hint'); if(hint) hint.style.display=(filled&&!terms)?'block':'none';
@@ -228,10 +240,35 @@ function sessionUser(u){
 }
 /** Depois do login no servidor: guarda a sessão e baixa o espaço de trabalho. */
 async function afterServerLogin(u,remember){
-  const su=sessionUser(u);
+  const me=await API.me();
+  if(me.termsVersion!==me.termsCurrent) await askTerms();
+  const su=sessionUser(me);
   saveSession(su,remember);
-  applyWorkspace(await API.loadWorkspace());
+  applyWorkspace(await API.loadSpaces());
   return su;
+}
+/** Contas que ainda não aceitaram a versão atual dos termos (ex.: login pelo Google) aceitam aqui. */
+function askTerms(){
+  return new Promise((resolve,reject)=>{
+    makeModal(`<div class="modal" style="max-width:460px">
+      <div class="modal-title">Termos de Uso e Privacidade</div>
+      <div class="modal-sub">Para usar o Autec, leia e aceite os <button class="auth-link" style="display:inline" onclick="showLegal('termos')">Termos de Uso</button> e a <button class="auth-link" style="display:inline" onclick="showLegal('privacidade')">Política de Privacidade</button>, que explicam como os contratos são guardados, quem pode vê-los e como a leitura por IA funciona.</div>
+      <div class="modal-actions"><button class="btn-save" id="trOk">Li e aceito</button><button class="btn-ghost" id="trNo">Não aceito</button></div></div>`);
+    document.getElementById('trOk').onclick=async()=>{ try{ await API.acceptTerms(); closeModal(); resolve(); }catch(e){ showToast(e.message,'var(--red)'); } };
+    document.getElementById('trNo').onclick=()=>{ closeModal(); API.logout(); reject(new Error('É preciso aceitar os termos para usar o Autec.')); };
+  });
+}
+/** Conta criada, mas aguardando o administrador liberar. */
+function showPendingApproval(name){
+  document.getElementById('authFormArea').innerHTML=`
+    <div class="auth-success">
+      <div class="auth-success-icon" style="background:rgba(217,119,6,.12);color:var(--amber)">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+      <div style="font-size:17px;font-weight:700;color:var(--t1)">Conta criada — aguardando aprovação</div>
+      <div style="font-size:13px;color:var(--t3);line-height:1.6">${name?esc(name.split(' ')[0])+', s':'S'}eu acesso será liberado assim que um administrador aprovar o cadastro. Por segurança, ninguém entra sem essa confirmação.</div>
+      <button class="auth-btn" style="margin-top:14px" onclick="switchTab('login')">Voltar ao login</button>
+    </div>`;
 }
 function doLogin(){
   const email=(document.getElementById('li_email')?.value||'').trim().toLowerCase();
@@ -294,7 +331,8 @@ function doRegister(){
 
   if(name.length<2){fieldErr('rg_name_err','Informe seu nome completo'); setInputState('rg_name','error'); valid=false;}
   if(!/\S+@\S+\.\S+/.test(email)){fieldErr('rg_email_err','E-mail inválido'); setInputState('rg_email','error'); valid=false;}
-  if(pass.length<8){fieldErr('rg_pass_err','Mínimo de 8 caracteres'); setInputState('rg_pass','error'); valid=false;}
+  const pp=passProblem(pass); if(pp){fieldErr('rg_pass_err',pp); setInputState('rg_pass','error'); valid=false;}
+  const de=domainProblem(email); if(de){fieldErr('rg_email_err',de); setInputState('rg_email','error'); valid=false;}
   if(pass!==confirm){fieldErr('rg_confirm_err','As senhas não coincidem'); setInputState('rg_confirm','error'); valid=false;}
   if(!valid) return;
 
@@ -314,7 +352,7 @@ function doRegister(){
 
   if(API.online){
     if(btn){btn.disabled=true; btn.textContent='Criando conta...';}
-    API.register(name,email,pass).then(u=>afterServerLogin(u,true)).then(showSuccess).catch(e=>{
+    API.register(name,email,pass).then(u=>u&&u.pending?(showPendingApproval(name),null):afterServerLogin(u,true).then(showSuccess)).catch(e=>{
       if(btn){btn.disabled=false; btn.textContent='Criar conta';}
       if(e.status===409){fieldErr('rg_email_err','Este e-mail já está cadastrado'); setInputState('rg_email','error');}
       else if(e.details&&e.details.password){fieldErr('rg_pass_err',e.details.password[0]); setInputState('rg_pass','error');}
@@ -415,6 +453,7 @@ async function finishOAuth(provider,idToken){
     let user;
     if(API.online){
       const u=await API.oauthLogin(provider,idToken);
+      if(u&&u.pending){ showPendingApproval(u.user&&u.user.name); return; }
       user=await afterServerLogin(u,true);
     } else {
       const c=jwtClaims(idToken);
@@ -449,14 +488,25 @@ function doSocialLogin(p){ p==='Microsoft'?loginMicrosoft():socialNotConfigured(
 
 // ── TERMOS / PRIVACIDADE ──
 function showLegal(kind){
-  const termos=`<h4>1. Objeto</h4>O Autec é uma plataforma de organização e gestão de contratos. Ao criar uma conta, você concorda com estes termos.
-    <h4>2. Conta</h4>Você é responsável por manter a confidencialidade de sua senha e por todas as atividades realizadas em sua conta.
-    <h4>3. Uso adequado</h4>É proibido enviar documentos sobre os quais você não tenha direito de uso ou que violem a legislação vigente.
-    <h4>4. Responsabilidade</h4>As informações extraídas automaticamente por IA devem ser conferidas pelo usuário antes de qualquer decisão.
-    <h4>5. Alterações</h4>Estes termos podem ser atualizados; a versão vigente estará sempre disponível nesta página.`;
-  const priv=`<h4>1. Dados coletados</h4>Nome, e-mail e os documentos e metadados de contratos que você cadastrar.
+  // Texto-base: deve ser revisado pelo jurídico / encarregado de dados (DPO) antes do uso oficial.
+  const termos=`<h4>1. Objeto</h4>O Autec é uma plataforma interna de organização e gestão de contratos. Ao criar uma conta, você concorda com estes termos.
+    <h4>2. Conta e acesso</h4>A conta é pessoal e intransferível e deve usar o e-mail corporativo. Você é responsável por manter a senha em sigilo. Novas contas são liberadas por um administrador.
+    <h4>3. Sigilo dos contratos</h4>Os contratos que você envia são privados. Só têm acesso as pessoas com quem você compartilhar uma pasta, no nível escolhido (leitor ou editor). Compartilhe somente com quem precisa do acesso para o trabalho.
+    <h4>4. Uso adequado</h4>É proibido enviar documentos sem relação com a atividade da empresa ou sobre os quais você não tenha direito de uso.
+    <h4>5. Leitura por IA</h4>Os dados extraídos automaticamente devem ser conferidos antes de qualquer decisão.
+    <h4>6. Registro de atividades</h4>Acessos, envios, compartilhamentos e downloads ficam registrados para fins de segurança e auditoria.
+    <h4>7. Alterações</h4>Estes termos podem ser atualizados; quando isso acontecer, você será convidado a aceitar a nova versão.`;
+  const priv=API.online?`<h4>1. Dados tratados</h4>Nome, e-mail corporativo, registros de acesso (data, hora, IP e ação) e os contratos e seus dados (partes, CNPJ/CPF, valores, datas), que podem conter dados pessoais de terceiros.
+    <h4>2. Finalidade e base legal</h4>Gestão contratual da empresa e segurança da informação (LGPD, art. 7º, incisos II, V e IX). Os dados não são usados para outra finalidade.
+    <h4>3. Quem acessa</h4>Somente você e as pessoas com quem você compartilhar uma pasta. Administradores gerenciam contas, mas não acessam o conteúdo dos contratos; quando uma conta é desativada, os arquivos dela podem ser transferidos para outra pessoa, com registro em auditoria.
+    <h4>4. Segurança</h4>Conexão criptografada (HTTPS). Contratos, nomes de pastas e arquivos são guardados criptografados (AES-256). Senhas são armazenadas com hash (bcrypt). Sessões expiram e podem ser encerradas em todos os aparelhos.
+    <h4>5. Leitura por IA</h4>Quando a leitura automática está ativa, o arquivo do contrato é enviado à Anthropic (fornecedora do Claude), apenas para extrair os dados, conforme o contrato de serviço entre a empresa e o fornecedor.
+    <h4>6. Retenção</h4>Os contratos ficam guardados enquanto forem necessários à empresa ou exigidos por lei. Os registros de acesso são mantidos pelo prazo definido pela empresa (padrão: 5 anos).
+    <h4>7. Seus direitos</h4>Você pode baixar seus dados em <b>Minha conta › Baixar meus dados</b> e pedir correção ou exclusão ao encarregado de dados (DPO) da empresa.
+    <h4>8. Contato</h4>Dúvidas sobre privacidade: encarregado de dados da empresa.`
+  :`<h4>1. Dados coletados</h4>Nome, e-mail e os documentos e metadados de contratos que você cadastrar.
     <h4>2. Finalidade</h4>Os dados são usados exclusivamente para operar a plataforma, conforme a LGPD (Lei nº 13.709/2018).
-    <h4>3. Armazenamento</h4>Nesta versão, os dados ficam armazenados localmente no seu navegador.
+    <h4>3. Armazenamento</h4>Nesta versão de demonstração, os dados ficam guardados somente neste navegador. Não use contratos reais.
     <h4>4. Seus direitos</h4>Você pode solicitar acesso, correção ou exclusão dos seus dados a qualquer momento.
     <h4>5. Contato</h4>Dúvidas sobre privacidade podem ser enviadas ao encarregado de dados da empresa.`;
   makeModal(`<div class="modal" style="max-width:480px;width:90%">
@@ -690,10 +740,9 @@ function initAuth(){
   document.documentElement.classList.toggle('no-signup',API.online&&!API.signup);
   renderAuthForm();
   if(API.online){
-    // modo servidor: valida o token salvo e baixa os dados antes de abrir o sistema
-    if(!API.token){ clearSession(); hideSplash(playAuthEnter,true); return; }
-    API.me().then(async u=>{ saveSession(sessionUser(u),true); applyWorkspace(await API.loadWorkspace()); showSessionApp(getSession()); })
-      .catch(()=>{ API.logout(); clearSession(); hideSplash(playAuthEnter,true); });
+    // modo servidor: a sessão fica num cookie httpOnly; pergunta ao servidor se ela ainda vale
+    API.me().then(async u=>{ await afterServerLogin(u,true); showSessionApp(getSession()); })
+      .catch(()=>{ API.authed=false; clearSession(); hideSplash(playAuthEnter,true); });
     return;
   }
   const session=getSession();

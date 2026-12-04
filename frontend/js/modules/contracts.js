@@ -197,7 +197,7 @@ function openFileDrawer(f){
 
   const confPct=Math.round((f.confidence||0)*100);
   const dis=f.processing==='processing'?'disabled':'';
-  const confHtml=f.processing==='processing'?`
+  const confHtml=!canEditFile(f.id)&&f.hasBlob&&!f.aiAt?'':f.processing==='processing'?`
     <div class="ai-box busy"><span class="ai-spin"></span><div><strong>Lendo o contrato com IA…</strong><span>Os campos abaixo serão preenchidos automaticamente.</span></div></div>`
   : f.processing==='error'?`
     <div class="ai-box err"><div><strong>A IA não conseguiu ler este documento</strong><span>${esc(f.aiError||'Erro desconhecido')}</span>
@@ -214,7 +214,7 @@ function openFileDrawer(f){
       <span class="cd-conf-label">${f.aiAt?`Lido pela IA em ${fmtDate(f.aiAt)}`:"Confiança da extração"}</span>
       <div class="cd-conf-bar"><div class="cd-conf-fill" style="width:${confPct}%"></div></div>
       <span class="cd-conf-pct">${confPct}%</span>
-      ${f.hasBlob?`<button class="cd-conf-redo" title="Ler novamente com IA" onclick="confirmReprocess('${f.id}')">Reler</button>`:''}
+      ${f.hasBlob&&canEditFile(f.id)?`<button class="cd-conf-redo" title="Ler novamente com IA" onclick="confirmReprocess('${f.id}')">Reler</button>`:''}
     </div>`:'';
   const historyHtml=contractHistoryHtml(f);
   const objHtml=f.object?`<div class="cd-section"><div class="cd-section-title">Objeto</div><div class="cd-object">${esc(f.object)}</div>${f.aiNotes?`<div class="cd-notes">${esc(f.aiNotes)}</div>`:''}</div>`:'';
@@ -306,13 +306,14 @@ function openFileDrawer(f){
   `;
 
   document.getElementById('drawerFooter').innerHTML=`
-    <button class="btn-save" onclick="saveDrawer('${f.id}')">Salvar alterações</button>
+    ${canEditFile(f.id)?`<button class="btn-save" onclick="saveDrawer('${f.id}')">Salvar alterações</button>`:`<span class="ro-note">${IC_LOCK} Somente leitura</span>`}
     <button class="btn-ghost" onclick="openDocument('${f.id}')">
       <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M5 2H2.5A1.5 1.5 0 001 3.5v8A1.5 1.5 0 002.5 13h8A1.5 1.5 0 0012 11.5V9M7 7l5-5M9 2h3v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       Abrir
     </button>
   `;
   if(f.hasBlob) renderPreview(f);
+  if(!canEditFile(f.id)) document.querySelectorAll('#drawerBody input, #drawerBody select, #drawerBody textarea').forEach(el=>{el.disabled=true;});
 }
 
 // ══════════════════════════════════════════════
@@ -377,6 +378,7 @@ function openFolderDrawer(fid){
           <span style="font-size:10px;color:var(--t3);display:flex;align-items:center;gap:4px"><span style="width:6px;height:6px;border-radius:2px;background:var(--red);display:inline-block"></span>${distratos} Distrato</span>
         </div>
       </div>
+      ${shareSectionHtml(fid)}
 
       <div class="cd-section-title">Contratos recentes</div>
       <div class="related-list">
@@ -476,6 +478,7 @@ function onDrop(e){e.preventDefault();}
 //  UPLOAD
 // ══════════════════════════════════════════════
 function triggerUpload(){
+  if(!guardEdit(curFolderId()||'root')) return;
   const inp=document.createElement('input');
   inp.type='file'; inp.multiple=true; inp.accept='.pdf,.doc,.docx';
   inp.style.cssText='position:fixed;top:-9999px;left:-9999px;opacity:0';
@@ -493,6 +496,7 @@ function ensureSubfolder(parentId,name){
 }
 
 function startUpload(entries){
+  if(!guardEdit(curFolderId()||'root')) return;
   const valid=entries.filter(e=>ACCEPT_RE.test(e.file.name));
   const ignored=entries.length-valid.length;
   if(!valid.length){
@@ -521,7 +525,7 @@ function startUpload(entries){
       const id='u'+Date.now()+'_'+i;
       const ext=(file.name.match(/\.(\w+)$/)||[])[1]?.toLowerCase()||'pdf';
       const rec={id,name:file.name.replace(ACCEPT_RE,''),type:ext,contractType:guessTypeFromName(file.name),status:'active',value:'—',period:'—',startDate:'—',endDate:'—',parties:['—','—'],cnpj:['—','—'],payment:'—',processing:aiOn?'processing':'pending',confidence:0,responsible:user?.name||'—',updatedAt:iso,hasBlob:false};
-      try{ await blobDB.put(id,file); rec.hasBlob=true; stored++; }catch(e){ rec.processing='error'; rec.aiError='Não foi possível guardar o arquivo neste navegador'; }
+      try{ await blobDB.put(id,file,target); rec.hasBlob=true; stored++; }catch(e){ rec.processing='error'; rec.aiError='Não foi possível guardar o arquivo neste navegador'; }
       DATA.files[target].push(rec); created.push(rec);
       const pct=Math.round((i+1)/count*100); fill.style.width=pct+'%'; pctEl.textContent=pct+'%';
     }

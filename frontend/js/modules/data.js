@@ -37,7 +37,7 @@ let localUserId=null;
 function dataKeyFor(uid){ return DATA_KEY_LEGACY+'_'+uid; }
 function saveData(){
   // modo servidor: envia ao back-end (com pequeno atraso para agrupar alterações)
-  if(API.online){ if(API.token) API.scheduleSave(()=>({folders:DATA.folders,files:DATA.files,alerts:DATA.alerts})); return; }
+  if(API.online){ if(API.authed) API.scheduleSave(editableSpaces); return; }
   if(!localUserId) return; // ninguém conectado: nada a salvar
   try{ LS.setItem(dataKeyFor(localUserId), JSON.stringify({folders:DATA.folders,files:DATA.files,alerts:DATA.alerts})); }
   catch(e){ showToast('Não foi possível salvar os dados neste navegador','var(--red)'); }
@@ -76,12 +76,14 @@ function wipeLocalUserData(uid){
   }catch(e){}
   LS.removeItem(dataKeyFor(uid));
 }
-/** Recebe o espaço de trabalho do servidor e atualiza a tela. */
-function applyWorkspace(ws){
-  DATA.folders=ws.folders||[]; DATA.files=ws.files||{root:[]}; DATA.alerts=ws.alerts||{};
+/** Recebe os espaços do servidor (pessoal + compartilhados) e atualiza a tela. */
+function applyWorkspace(res){
+  const ws=mergeSpaces((res&&res.spaces)||[]);
+  DATA.folders=ws.folders; DATA.files=ws.files; DATA.alerts=ws.alerts;
+  API.setSnapshots(splitSpaces());
   normalizeData();
   relinkAll();
-  allFilesList().forEach(f=>{ if(f.processing==='processing'&&f.hasBlob) setTimeout(()=>enqueueAI(f.id),800); });
+  allFilesList().forEach(f=>{ if(f.processing==='processing'&&f.hasBlob&&canEditFile(f.id)) setTimeout(()=>enqueueAI(f.id),800); });
   if(API.ai) setTimeout(refineObjects,2000);
   if(S.view==='folder'&&!findFolder(S.folder)){S.view='dashboard'; S.folder=null;}
   refreshAll();
@@ -107,10 +109,10 @@ function normalizeData(){
   });
   if(changed) saveData();
 }
-function pendingFiles(list){return (list||allFilesList()).filter(f=>f.hasBlob&&f.processing==='pending');}
+function pendingFiles(list){return (list||allFilesList()).filter(f=>f.hasBlob&&f.processing==='pending'&&canEditFile(f.id));}
 function readFolderUnread(fid){
   aiConfigPrompted=false;
-  const ids=(DATA.files[fid]||[]).filter(x=>x.hasBlob&&['pending','error'].includes(x.processing)).map(x=>x.id);
+  const ids=(DATA.files[fid]||[]).filter(x=>x.hasBlob&&['pending','error'].includes(x.processing)&&canEditFile(x.id)).map(x=>x.id);
   ids.forEach(id=>enqueueAI(id));
   if(ids.length) showToast(`${ids.length} documento${ids.length>1?'s':''} na fila de leitura da IA`,'var(--blue)');
 }
@@ -139,8 +141,8 @@ const blobDB={
     r.onerror=()=>rej(r.error);
   });},
   mem:new Map(), // reserva quando o IndexedDB está bloqueado (arquivos ficam só até fechar a página)
-  async put(id,blob){
-    if(API.online){ await API.putFile(id,blob); return; }
+  async put(id,blob,folderId){
+    if(API.online){ const sp=spaceOfFolder(folderId); if(!sp) throw new Error('Pasta não encontrada'); await API.putFile(sp.id,id,blob); return; }
     this.mem.set(id,blob);
     try{const db=await this.open();await new Promise((res,rej)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put(blob,id);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error);});this.mem.delete(id);}
     catch(e){ if(!this.warned){this.warned=true; setTimeout(()=>showToast('Este navegador não permite guardar arquivos: eles ficarão disponíveis só até fechar a página','var(--amber)'),1500);} }
@@ -151,5 +153,5 @@ const blobDB={
     try{const db=await this.open();return await new Promise((res,rej)=>{const q=db.transaction('files').objectStore('files').get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}
     catch(e){return undefined;}
   },
-  async del(id){if(API.online){API.delFile(id);return;} this.mem.delete(id); try{const db=await this.open();db.transaction('files','readwrite').objectStore('files').delete(id);}catch(e){}}
+  async del(id){if(API.online) return; /* no servidor, o arquivo é apagado junto com o documento ao salvar */ this.mem.delete(id); try{const db=await this.open();db.transaction('files','readwrite').objectStore('files').delete(id);}catch(e){}}
 };

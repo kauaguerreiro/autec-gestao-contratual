@@ -285,6 +285,7 @@ function renderSearch(el){
 //  NEW FOLDER MODAL
 // ══════════════════════════════════════════════
 function openNewFolderModal(){
+  if(!guardEdit(curFolderId()||'root')) return;
   const ex=document.getElementById('lxModal'); if(ex) ex.remove();
   const ov=document.createElement('div');
   ov.id='lxModal'; ov.className='modal-overlay';
