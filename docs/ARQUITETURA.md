@@ -77,3 +77,18 @@ erDiagram
 
 - **SQLite** foi escolhido para instalação zero. Para muitos usuários simultâneos, reimplemente os repositórios com PostgreSQL (as rotas e serviços não mudam).
 - O espaço de trabalho é salvo como um todo, o que é simples e consistente para equipes pequenas. Ver [ROADMAP](ROADMAP.md) para a evolução para rotas por documento.
+
+## Versão 2.0 — espaços, permissões e criptografia
+
+```
+users ──< space_members >── spaces ──< space_documents      stored_files (arquivo .enc no disco)
+              (owner/editor/viewer)   (data_enc: pastas+contratos criptografados)
+```
+
+- `spaces`: um `personal` por pessoa e um `shared` para cada pasta compartilhada. O conteúdo (`data_enc`) e o nome (`name_enc`) são criptografados com AES-256-GCM (`src/utils/crypto.ts`).
+- `space_members`: quem acessa cada espaço e com qual papel. `SpaceService.require()` é o único ponto de checagem de permissão.
+- `space_documents`: índice documento → espaço, usado para autorizar o download de arquivos e impedir que um documento seja "puxado" para outro espaço.
+- `stored_files`: metadados dos arquivos; os bytes ficam em `STORAGE_DIR/<aleatório>.enc`, criptografados.
+- No front-end (`js/modules/spaces.js`), as pastas compartilhadas aparecem como pastas de primeiro nível (`sp_<id>`) e cada espaço é salvo separadamente.
+
+Detalhes em [SEGURANCA.md](SEGURANCA.md).
