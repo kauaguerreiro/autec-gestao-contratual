@@ -9,12 +9,15 @@ export interface User {
   role: Role;
   initials: string;
   active: boolean;
+  /** Conta criada pelo cadastro e ainda não aprovada por um administrador. */
+  pending: boolean;
   createdAt: string;
   lastLoginAt: string | null;
 }
 
 export interface UserWithHash extends User {
   passwordHash: string;
+  tokenVersion: number;
 }
 
 /** Usuário autenticado presente em cada requisição. */
@@ -23,6 +26,25 @@ export interface AuthUser {
   orgId: number;
   role: Role;
   email: string;
+  name?: string;
+}
+
+export type SpaceKind = 'personal' | 'shared';
+export type SpaceRole = 'owner' | 'editor' | 'viewer';
+
+export interface Space {
+  id: number;
+  orgId: number;
+  kind: SpaceKind;
+  ownerId: number;
+  rev: number;
+}
+
+/** Conteúdo de um espaço (guardado criptografado). */
+export interface SpaceData {
+  folders: FolderNode[];
+  files: Record<string, ContractDocument[]>;
+  alerts: Record<string, number>;
 }
 
 export interface FolderNode {
@@ -60,11 +82,11 @@ export interface Workspace {
 }
 
 export interface StoredFile {
-  orgId: number;
   documentId: string;
+  spaceId: number;
   mime: string;
   size: number;
-  originalName: string | null;
-  storagePath: string;
+  nameEnc: string | null;
+  storageKey: string;
   uploadedAt: string;
 }
