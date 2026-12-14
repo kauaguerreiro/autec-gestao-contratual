@@ -1,4 +1,4 @@
-/* Autec — Prévia, edição, exportação CSV, alertas e modais */
+/* Autec — Prévia, edição, exportação Excel, alertas e modais */
 // ══════════════════════════════════════════════
 //  PRÉVIA DO DOCUMENTO NO PAINEL
 // ══════════════════════════════════════════════
@@ -117,27 +117,13 @@ function saveDrawer(id){
 }
 
 // ══════════════════════════════════════════════
-//  EXPORTAÇÃO CSV
+//  EXPORTAÇÃO (Excel — ver modules/export.js)
 // ══════════════════════════════════════════════
-function exportCSV(files,filename){
-  if(!files.length){showToast('Nenhum documento para exportar','var(--amber)'); return;}
-  const lbl=STATUS_LBL;
-  const cols=['Documento','Espaço','Tipo','Status','Valor mensal','Início','Término','Dia de pagamento','Forma de pagamento','Partes','CNPJ','Responsável','Atualizado em'];
-  const q=x=>`"${String(x??'').replace(/"/g,'""')}"`;
-  const rows=files.map(f=>{
-    const fid=fileFolderId(f.id);
-    const path=fid==='root'?'Sem pasta':(getFolderPath(fid)||[]).map(n=>n.name).join(' / ');
-    return [f.name,path,f.contractType,lbl[st(f)],f.value,fmtDate(f.startDate),fmtDate(f.endDate),f.payDay||'—',f.payment,(f.parties||[]).join(' | '),(f.cnpj||[]).join(' | '),f.responsible,fmtDate(f.updatedAt)].map(q).join(';');
-  });
-  const csv='\ufeff'+[cols.map(q).join(';'),...rows].join('\r\n');
-  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-  const a=document.createElement('a'); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),10000);
-  showToast('Relatório exportado (CSV)','var(--green)');
-}
+// Mantido por compatibilidade com chamadas antigas
+function exportCSV(files,filename,scope){ return exportReport(files,filename,scope); }
 function slug(t){return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'relatorio';}
-function exportFolderReport(fid){const f=findFolder(fid); if(!f) return; exportCSV(getAllDescendantFiles(fid),`autec-${slug(f.name)}-${todayISO()}.csv`);}
-function exportAllReport(){exportCSV(allFilesList(),`autec-contratos-${todayISO()}.csv`);}
+function exportFolderReport(fid){const f=findFolder(fid); if(!f) return; const path=(getFolderPath(fid)||[]).map(n=>n.name).join(' / ')||f.name; exportReport(getAllDescendantFiles(fid),`autec-${slug(f.name)}-${todayISO()}.xlsx`,path);}
+function exportAllReport(){exportReport(allFilesList(),`autec-contratos-${todayISO()}.xlsx`,'Todos os espaços');}
 
 // ══════════════════════════════════════════════
 //  ALERTAS DE VENCIMENTO

@@ -13,7 +13,7 @@ function paletteItems(){
     {k:'Ir para',t:'Relatórios',run:()=>goRelatorios(),ic:'chart'},
     {k:'Ação',t:'Nova pasta',run:()=>{ if(S.view!=='folder'&&S.view!=='files') goFiles(); setTimeout(openNewFolderModal,200); },ic:'plus'},
     {k:'Ação',t:'Carregar contratos',run:()=>{ if(S.view!=='folder'&&S.view!=='files') goFiles(); setTimeout(triggerUpload,200); },ic:'upload'},
-    {k:'Ação',t:'Exportar relatório CSV',run:()=>exportCSV(allFilesList(),'autec-contratos-'+todayISO()+'.csv'),ic:'down'},
+    {k:'Ação',t:'Exportar relatório Excel',run:()=>exportAllReport(),ic:'down'},
     {k:'Ação',t:'Integração com IA',run:()=>openAISettings(),ic:'spark'},
   ];
   if(API.online) nav.push({k:'Ação',t:'Minha conta e administração',run:()=>openAccount(),ic:'user'});

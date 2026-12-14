@@ -161,7 +161,7 @@ function renderRelatorios(el){
       <label class="rx-f"><span>Agrupar por</span><select onchange="S.rep.by=+this.value;renderWorkspace()">${LV.map((n,i)=>`<option value="${i+1}" ${byLv===i+1?'selected':''}>${n}</option>`).join('')}</select></label>
       ${deepest?`<button class="rx-ghost" onclick="S.rep={n1:'',n2:'',n3:'',by:0};renderWorkspace()">Limpar filtros</button>`:''}
       <span class="ex-spacer"></span>
-      <button class="rx-export" onclick="exportCSV(repFiles(),'autec-relatorio-'+todayISO()+'.csv')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2.5V11M4.5 7.5L8 11l3.5-3.5M2.5 13.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Exportar CSV</button>
+      <button class="rx-export" onclick="exportReport(repFiles(),'autec-relatorio-'+todayISO()+'.xlsx',[S.rep.n1,S.rep.n2,S.rep.n3].filter(Boolean).join(' / ')||'Todos os espaços')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2.5V11M4.5 7.5L8 11l3.5-3.5M2.5 13.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Exportar Excel</button>
     </div>
     <div class="rx-kpis">
       <div class="rx-gauge-card">
