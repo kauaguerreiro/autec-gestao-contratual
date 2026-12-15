@@ -203,14 +203,14 @@ const G_KIND={aviso:'Aviso prévio',reajuste:'Reajuste',doc:'Documento',pag:'Pag
 function gestaoPanel(){
   const list=[...gestaoActions(60),...(typeof pagActions==='function'?pagActions(7):[])].sort((a,b)=>a.date.localeCompare(b.date));
   if(!list.length) return '';
-  const more=(S.gaMore||0)+8;
+  const more=(S.gaMore||0)+6;
   return `<section class="db-panel ga-panel">
-    <header class="db-panel-head"><div><h2>Próximas ações</h2><div class="sh-muted">Pagamentos em atraso ou da próxima semana, prazos de aviso prévio, reajustes e documentos de fornecedor.</div></div></header>
+    <header class="db-panel-head"><div><h2>Próximas ações</h2><div class="sh-muted">Pagamentos, avisos prévios, reajustes e documentos de fornecedor.</div></div></header>
     <div class="db-list">${list.slice(0,more).map(x=>`<button class="db-row" onclick="${x.go}">
       <span class="ga-kind ${x.kind}">${G_KIND[x.kind]}</span>
       <span class="db-row-main"><span class="db-row-name">${esc(x.title)}</span><span class="db-row-sub">${esc(x.sub)}</span></span>
       <span class="db-row-side"><span class="db-when ${x.d<0?'late':x.d<=15?'soon':''}">${x.d<0?`Atrasado ${-x.d} dia${-x.d===1?'':'s'}`:x.d===0?'Hoje':`Em ${x.d} dia${x.d===1?'':'s'}`}</span><span class="db-row-sub">${fmtDate(x.date)}</span></span>
     </button>`).join('')}</div>
-    ${list.length>more?`<button class="sh-more" onclick="S.gaMore=${more};renderWorkspace()">Mostrar mais ${Math.min(8,list.length-more)} de ${list.length-more}</button>`:''}
+    ${list.length>more?`<button class="sh-more" onclick="S.gaMore=${more};renderWorkspace()">Mostrar mais ${Math.min(6,list.length-more)} de ${list.length-more}</button>`:''}
   </section>`;
 }

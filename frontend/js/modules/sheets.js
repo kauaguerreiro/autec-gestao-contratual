@@ -367,8 +367,17 @@ function renderPlanilhas(el){
       </div>`:`<div class="db-empty sh-home-empty">${can?'Importe a planilha de controle da empresa (Excel ou CSV). O Autec monta o painel e confere cada linha com os contratos do espaço.':'Crie um espaço primeiro. A planilha fica ligada a ele.'}
         ${can?`<button class="btn-save" onclick="openSheetImport()">Importar planilha</button>`:`<button class="btn-save" onclick="openNewFolderModal()">Criar espaço</button>`}</div>`}
     </section>`;
-  el.innerHTML=`${P.hero}${P.drill}${P.onboarding}${geralPanel()}${typeof gestaoPanel==='function'?gestaoPanel():''}${sheetsPanel}<div class="db-grid">${P.attnPanel}${P.unitsPanel}</div>${P.recentPanel}`;
+  // tela inicial enxuta: resumo e o que pede ação no topo; o resto em abas, uma de cada vez
+  const acts=typeof gestaoPanel==='function'?gestaoPanel():'';
+  const tab=S.homeTab||'contratos';
+  const tabs=[['contratos','Contratos'],['planilhas',`Planilhas${list.length?` <span>${list.length}</span>`:''}`],['espacos','Espaços'],['recentes','Recentes']];
+  const body={contratos:geralPanel()||`<section class="db-panel"><div class="db-empty">Nenhum contrato ainda.</div></section>`,planilhas:sheetsPanel,espacos:P.unitsPanel,recentes:P.recentPanel}[tab]||'';
+  el.innerHTML=`${P.hero}${P.drill}${P.onboarding}
+    <div class="home-two ${acts?'':'one'}">${P.attnPanel}${acts}</div>
+    <nav class="home-tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" onclick="homeTab('${k}')">${l}</button>`).join('')}</nav>
+    <div class="home-tab-body">${body}</div>`;
 }
+function homeTab(k){ S.homeTab=k; renderWorkspace(); }
 // ── visão geral de tudo (tela inicial): contratos do Autec + linhas das planilhas ──
 const G_STATUS={vigor:'Em vigor',vencendo:'Vencendo',vencido:'Vencido',encerrado:'Encerrado',naolido:'Não lido'};
 const G_BADGE={vigor:'badge-active',vencendo:'badge-expiring',vencido:'badge-overdue',encerrado:'badge-expired',naolido:'badge-outro'};

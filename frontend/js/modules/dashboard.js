@@ -45,8 +45,9 @@ function dashParts(){
   ];
 
   // Precisa de atenção: vencendo (mais próximo primeiro), depois vencidos (mais recente primeiro)
+  const ATTN_MAX=6;
   const attn=[...vencendo.sort((a,b)=>daysUntil(a.end)-daysUntil(b.end)),...vencidos.sort((a,b)=>daysUntil(b.end)-daysUntil(a.end))];
-  const attnHtml=attn.length?attn.slice(0,7).map(r=>{
+  const attnHtml=attn.length?attn.slice(0,ATTN_MAX).map(r=>{
     const d=daysUntil(r.end); const late=d<0;
     return `<button class="db-row" onclick="selectFile('${r.f.id}')">
       <span class="db-dot" style="background:${late?'var(--red)':'var(--amber)'}"></span>
@@ -137,14 +138,14 @@ function dashParts(){
   if(typeof shAll==='function') shAll().forEach(({sh,fid})=>{ const {links}=shCheck(sh,fid); sh.rows.forEach((r,i)=>{ if(links[i]) return; const s=shRowStatus(sh,r,fid); if(s!=='vencido'&&s!=='vencendo') return;
     shAttn.push({sh,fid,i,d:daysUntil(shDate(shGet(sh,r,'fim'))),late:s==='vencido',name:shGet(sh,r,'fornecedor')||shGet(sh,r,'objeto')||shGet(sh,r,'numero'),v:shValue(sh,r).v}); }); });
   shAttn.sort((a,b)=>(a.late-b.late)||(a.late?b.d-a.d:a.d-b.d));
-  const shAttnHtml=shAttn.slice(0,Math.max(0,7-Math.min(attn.length,7))).map(x=>`<button class="db-row" onclick="shOpenRow('${x.sh.id}',${x.i})">
+  const shAttnHtml=shAttn.slice(0,Math.max(0,ATTN_MAX-Math.min(attn.length,ATTN_MAX))).map(x=>`<button class="db-row" onclick="shOpenRow('${x.sh.id}',${x.i})">
       <span class="db-dot" style="background:${x.late?'var(--red)':'var(--amber)'}"></span>
       <span class="db-row-main"><span class="db-row-name">${esc(x.name)}</span><span class="db-row-sub">Planilha ${esc(x.sh.name)} · sem contrato no Autec</span></span>
       <span class="db-row-side"><span class="db-when ${x.late?'late':'soon'}">${daysLabel(x.d)}</span><span class="db-row-sub">${x.v?brl(x.v)+'/mês':''}</span></span>
     </button>`).join('');
   const nAttn=attn.length+shAttn.length;
   const attnPanel=`<section class="db-panel">
-        <header class="db-panel-head"><h2>Precisa de atenção</h2><span class="ex-spacer"></span><button class="db-link" onclick="openAvisos()">Avisos</button>${nAttn>7?`<button class="db-link" onclick="goVencimentos()">Ver todos (${nAttn})</button>`:nAttn?`<button class="db-link" onclick="goVencimentos()">Abrir vencimentos</button>`:''}</header>
+        <header class="db-panel-head"><h2>Precisa de atenção</h2><span class="ex-spacer"></span><button class="db-link" onclick="openAvisos()">Avisos</button>${nAttn>ATTN_MAX?`<button class="db-link" onclick="goVencimentos()">Ver todos (${nAttn})</button>`:nAttn?`<button class="db-link" onclick="goVencimentos()">Abrir vencimentos</button>`:''}</header>
         <div class="db-list">${attn.length?attnHtml.replace(/^<div class="db-empty">.*<\/div>$/,''):''}${shAttnHtml}${!nAttn?'<div class="db-empty">Nenhum contrato vencido ou vencendo.</div>':''}</div>
       </section>`;
   const unitsPanel=`<section class="db-panel">
