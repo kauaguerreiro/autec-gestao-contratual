@@ -28,6 +28,13 @@ async function pbkdf2(pass,saltB64){
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);
   return b64(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:PBKDF2_ITER},key,256));
 }
+/** Identificador da conta local tirado do e-mail: recriar a conta com o mesmo e-mail traz os contratos de volta. */
+async function accountIdFor(email){
+  const e=String(email||'').trim().toLowerCase();
+  if(!cryptoOK()) return 'u_e'+hashPass(e);
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('autec:'+e));
+  return 'u_e'+[...new Uint8Array(h)].slice(0,10).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
 /** Grava a senha no registro do usuário (hash + sal). */
 async function setUserPassword(u,pass){
   if(!cryptoOK()){ u.hash=hashPass(pass); delete u.salt; delete u.algo; return; } // navegador sem Web Crypto (ex.: http fora do localhost)
@@ -272,6 +279,7 @@ function doLogin(){
 
   fieldErr('li_email_err',''); setInputState('li_email','');
   fieldErr('li_pass_err',''); setInputState('li_pass','');
+  loginNotice('');
 
   if(!email||!/\S+@\S+\.\S+/.test(email)){
     fieldErr('li_email_err','E-mail inválido'); setInputState('li_email','error'); valid=false;
@@ -286,13 +294,12 @@ function doLogin(){
   if(btn){btn.disabled=true; btn.classList.add('loading'); btn.innerHTML='<span class="btn-spin"></span>Verificando credenciais';}
 
   const resetBtn=()=>{ if(btn){btn.disabled=false; btn.classList.remove('loading'); btn.textContent='Entrar na plataforma';} };
-  const fail=(msg)=>{
-    setInputState('li_email','error'); setInputState('li_pass','error');
-    fieldErr('li_pass_err',msg||'E-mail ou senha incorretos. Confira os dados e tente novamente.');
+  const fail=(msg,noAccount)=>{
     resetBtn();
-    const card=document.getElementById('authCard');
-    if(card){card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');}
-    document.getElementById('li_pass')?.select();
+    loginNotice(noAccount
+      ?`Não encontramos uma conta com este e-mail neste navegador. <button class="auth-link" onclick="registerWith()">Criar conta com este e-mail</button>`
+      :esc(msg||'E-mail ou senha não conferem. Confira e tente de novo.'));
+    document.getElementById(noAccount?'li_email':'li_pass')?.focus();
   };
   const success=(user)=>{
     if(btn){btn.classList.remove('loading'); btn.classList.add('success'); btn.innerHTML='<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5l3 3 6-6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Acesso liberado';}
@@ -306,10 +313,29 @@ function doLogin(){
     return;
   }
   const user=getUsers().find(u=>u.email===email);
+  if(!user) return void setTimeout(()=>fail(null,true),300);
   Promise.all([checkUserPassword(user,pass),new Promise(r=>setTimeout(r,400))]).then(([ok])=>{
     if(!ok) return fail();
     saveSession(user,remember); useLocalUser(user.id); success(user);
   }).catch(()=>fail('Não foi possível verificar a senha neste navegador.'));
+}
+
+/** Aviso tranquilo acima do botão Entrar (some quando a pessoa volta a digitar). */
+function loginNotice(html){
+  let el=document.getElementById('li_notice');
+  if(!html){ el?.remove(); return; }
+  if(!el){
+    const btn=document.getElementById('li_btn'); if(!btn) return;
+    el=document.createElement('div'); el.id='li_notice'; el.className='auth-notice'; el.setAttribute('role','status');
+    btn.parentNode.insertBefore(el,btn);
+    ['li_email','li_pass'].forEach(id=>document.getElementById(id)?.addEventListener('input',()=>loginNotice(''),{once:true}));
+  }
+  el.innerHTML=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.3"/><path d="M8 7.2v3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="5.1" r=".85" fill="currentColor"/></svg><span>${html}</span>`;
+}
+function registerWith(){
+  const email=(document.getElementById('li_email')?.value||'').trim();
+  switchTab('register');
+  setTimeout(()=>{ const i=document.getElementById('rg_email'); if(i){ i.value=email; } document.getElementById('rg_name')?.focus(); },30);
 }
 
 // ── REGISTER ──
@@ -361,7 +387,7 @@ function doRegister(){
   if(btn){btn.disabled=true; btn.textContent='Criando conta…';}
   (async()=>{
     const initials=name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
-    const newUser={id:'u_'+Date.now(), name, email, role:'Usuário', initials, createdAt:new Date().toISOString()};
+    const newUser={id:await accountIdFor(email), name, email, role:'Usuário', initials, createdAt:new Date().toISOString()};
     await setUserPassword(newUser,pass);
     users.push(newUser);
     saveUsers(users);
@@ -457,7 +483,7 @@ async function finishOAuth(provider,idToken){
       user=users.find(u=>u.email===email);
       if(!user){
         const initials=name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
-        user={id:'u_'+Date.now(),name,email,role:'Usuário',initials,provider:label,hash:null,createdAt:new Date().toISOString()};
+        user={id:await accountIdFor(email),name,email,role:'Usuário',initials,provider:label,hash:null,createdAt:new Date().toISOString()};
         users.push(user); saveUsers(users);
       }
       saveSession(user,true);
