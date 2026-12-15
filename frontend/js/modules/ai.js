@@ -36,7 +36,8 @@ Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois e sem blo
 }
 Regras: ignore páginas de log/registro de assinaturas eletrônicas (Clicksign, DocuSign, D4Sign etc.), testemunhas e representantes legais que assinam em nome das partes — liste apenas as pessoas físicas ou jurídicas contratantes. Não invente dados: use null quando a informação não estiver no documento.`;
 
-async function callClaude(content,maxTokens=1000,system=AI_SYSTEM){
+// 4000: a ficha completa (várias partes, observações) passa de 1000 e chegava cortada
+async function callClaude(content,maxTokens=4000,system=AI_SYSTEM){
   // modo servidor: o back-end guarda a chave da Anthropic e as instruções
   if(API.online){
     if(system===OBJ_SYSTEM) return serverAI(()=>API.shortObject(content[0].text));
@@ -58,6 +59,7 @@ async function callClaude(content,maxTokens=1000,system=AI_SYSTEM){
     err.code=(res.status===401||res.status===403)?'auth':'http'; err.status=res.status; throw err;
   }
   const data=await res.json();
+  if(data.stop_reason==='max_tokens'&&maxTokens>=1000) throw Object.assign(new Error('A resposta da IA ficou longa demais e veio cortada. Tente ler de novo.'),{code:'parse'});
   return (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
 }
 
@@ -200,7 +202,8 @@ function parseAIJson(txt){
   const clean=txt.replace(/```json|```/g,'').trim();
   const a=clean.indexOf('{'), b=clean.lastIndexOf('}');
   if(a<0||b<0) throw Object.assign(new Error('A IA não retornou dados válidos'),{code:'parse'});
-  return JSON.parse(clean.slice(a,b+1));
+  try{ return JSON.parse(clean.slice(a,b+1)); }
+  catch(e){ throw Object.assign(new Error('A IA não retornou dados válidos. Tente ler de novo.'),{code:'parse'}); }
 }
 const isoOk=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(new Date(d));
 function fmtCurrency(n,moeda){
