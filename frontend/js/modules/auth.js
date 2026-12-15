@@ -50,6 +50,7 @@ function passProblem(p){
   if(!/[a-zA-Z]/.test(p)||!/\d/.test(p)) return 'Use letras e números';
   return null;
 }
+function passHint(){ return API.online?'Mín. 10 caracteres, com letras e números':'Mín. 8 caracteres'; }
 function domainProblem(email){
   const d=(API.online&&API.domains)||[]; if(!d.length) return null;
   return d.includes((email.split('@')[1]||'').toLowerCase())?null:'Use seu e-mail corporativo ('+d.map(x=>'@'+x).join(', ')+')';
@@ -129,7 +130,7 @@ function renderAuthForm(){
         <div class="auth-label">Senha</div>
         <div class="auth-input-wrap">
           <svg class="auth-input-icon" width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1.5" y="5" width="11" height="8" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M4.5 5V3.5a2.5 2.5 0 015 0V5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-          <input class="auth-input has-icon has-eye" id="rg_pass" type="password" placeholder="${API.online?'Mín. 10 caracteres, com letras e números':'Mín. 8 caracteres'}" oninput="updateStrength();validateRegister()">
+          <input class="auth-input has-icon has-eye" id="rg_pass" type="password" placeholder="${passHint()}" oninput="updateStrength();validateRegister()">
           <span class="auth-eye" onclick="toggleEye('rg_pass','rg_eye')" id="rg_eye">${eyeIcon(false)}</span>
         </div>
         <div class="strength-bar" id="strengthBar">
@@ -567,7 +568,7 @@ function doForgot(){
     <div class="auth-field">
       <div class="auth-label">Nova senha</div>
       <div class="auth-input-wrap">
-        <input class="auth-input has-eye" id="fp_pass" type="password" placeholder="Mín. 8 caracteres">
+        <input class="auth-input has-eye" id="fp_pass" type="password" placeholder="${passHint()}">
         <span class="auth-eye" onclick="toggleEye('fp_pass','fp_eye')" id="fp_eye">${eyeIcon(false)}</span>
       </div>
       <div class="auth-error-msg" id="fp_pass_err" style="display:none"></div>
@@ -593,7 +594,7 @@ async function doResetPass(){
   const pass=document.getElementById('fp_pass')?.value||'';
   const confirm=document.getElementById('fp_confirm')?.value||'';
   fieldErr('fp_pass_err',''); fieldErr('fp_confirm_err',''); fieldErr('fp_ack_err','');
-  if(pass.length<8){fieldErr('fp_pass_err','Mínimo de 8 caracteres'); return;}
+  const pp=passProblem(pass); if(pp){fieldErr('fp_pass_err',pp); return;}
   if(pass!==confirm){fieldErr('fp_confirm_err','As senhas não coincidem'); return;}
   if(!document.getElementById('fp_ack')?.checked){fieldErr('fp_ack_err','Confirme que entende que os dados serão apagados'); return;}
   const users=getUsers(); const u=users.find(x=>x.email===email);
