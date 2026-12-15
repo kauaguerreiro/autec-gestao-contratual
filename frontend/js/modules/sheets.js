@@ -559,6 +559,7 @@ function shTopHtml(sh,fid){
 function renderSheetPanel(el,sh,fid){
   const {links,issues}=shCheck(sh,fid);
   const can=canEditFolder(fid);
+  if(typeof shAutoSync==='function') shAutoSync(sh);
   const sts=sh.rows.map(r=>shRowStatus(sh,r,fid));
   // filtros do painel (colunas da planilha)
   const facets=shFacets(sh); shFacetVals={}; facets.forEach(f=>shFacetVals[f.i]=f.vals);
@@ -617,7 +618,7 @@ function renderSheetPanel(el,sh,fid){
 
   el.innerHTML=`<div class="page-head sh-head">
       <div><h1 class="page-title">${esc(sh.name)}</h1>
-        <div class="page-sub">Ligada a <button class="sh-link" onclick="selectFolder('${fid}')">${esc(shFolderName(fid))}</button> · ${sh.sheetName&&sh.sheetName!=='CSV'?`aba ${esc(sh.sheetName)} · `:''}${sh.rows.length} contrato${sh.rows.length===1?'':'s'} · atualizada em ${shWhen(sh.updatedAt)}</div></div>
+        <div class="page-sub">Ligada a <button class="sh-link" onclick="selectFolder('${fid}')">${esc(shFolderName(fid))}</button> · ${sh.sheetName&&sh.sheetName!=='CSV'?`aba ${esc(sh.sheetName)} · `:''}${sh.rows.length} contrato${sh.rows.length===1?'':'s'} · atualizada em ${shWhen(sh.updatedAt)}${typeof shSourceHtml==='function'?shSourceHtml(sh,can):''}</div></div>
       <div class="sh-actions">
         ${can?`<button class="tb-btn" onclick="openSheetImport('${sh.id}')">${IC.upload}<span>Atualizar planilha</span></button>`:''}
         <button class="tb-btn tb-btn-primary" onclick="exportSheet('${sh.id}')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2.5V11M4.5 7.5L8 11l3.5-3.5M2.5 13.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Exportar Excel</span></button>
@@ -724,6 +725,7 @@ function openSheetImport(targetId){
       <input type="file" accept=".xlsx,.csv" onchange="shPickFile(this.files[0])" hidden>
       <span class="sh-drop-t">Escolher arquivo</span><span class="sh-drop-s" id="shDropS">ou arraste até aqui</span>
     </label>
+    ${typeof shLinkBlock==='function'&&!target?.sh.source?shLinkBlock():''}
     <div class="modal-err" id="shErr"></div>
     <div class="modal-actions"><button class="btn-ghost" style="flex:1" onclick="closeModal()">Cancelar</button></div>
   </div>`);
@@ -738,8 +740,9 @@ function importDroppedSheet(file){
   if(!document.getElementById('shDrop')) openSheetImport(shDraft?.target||undefined);
   if(document.getElementById('shDrop')) shPickFile(file);
 }
-async function shPickFile(file){
+async function shPickFile(file,src){
   if(!file) return;
+  if(shDraft) shDraft.source=src||null;
   const err=document.getElementById('shErr'), s=document.getElementById('shDropS');
   if(/\.xls$/i.test(file.name)){ err.textContent='Formato .xls antigo: abra no Excel e salve como .xlsx'; err.style.display='block'; return; }
   if(!/\.(xlsx|csv)$/i.test(file.name)){ err.textContent='Use um arquivo .xlsx ou .csv'; err.style.display='block'; return; }
@@ -816,6 +819,7 @@ function shCommit(){
   if(!rec){ showToast('Nenhuma linha com contrato. Confira as colunas escolhidas.','var(--amber)'); return; }
   DATA.sheets=DATA.sheets||{};
   let sh;
+  if(d.source) rec.source={...d.source,syncedAt:now};
   if(d.target){ const cur=shFind(d.target); if(!cur){closeModal(); return;} sh=cur.sh; shReplace(sh,rec); }
   else{ sh={id:'sh_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),...rec,importedAt:now}; (DATA.sheets[d.fid]=DATA.sheets[d.fid]||[]).push(sh); }
   shDraft=null; saveData(); closeModal();

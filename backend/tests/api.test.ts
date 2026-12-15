@@ -242,6 +242,30 @@ describe('Autec API 2.0', () => {
     assert.ok(!dbBytes.includes('Controle Planilha Sigilosa'));
   });
 
+  it('guarda a gestão do contrato: documentos do fornecedor, renovação, mudanças da planilha e ligação ao OneDrive', async () => {
+    const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const mine = (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.kind === 'personal');
+    const sheet = { id: 'sh_g', name: 'Controle', cols: ['Nº', 'Fornecedor', 'Fim'], rows: [['G1', 'Fornecedor G', '01/01/2030']], map: { numero: 0, fornecedor: 1, fim: 2 },
+      renew: { 'n:g1': { status: 'negociando', owner: 'Bia', notice: 60, index: 'IPCA' } },
+      lastChange: { at: new Date().toISOString(), added: ['G1 · Fornecedor G'], removed: [], changed: [{ key: 'G1', field: 'Fim', from: '01/01/2029', to: '01/01/2030' }] },
+      source: { kind: 'graph', url: 'https://empresa.sharepoint.com/:x:/s/j/abc', syncedAt: new Date().toISOString() } };
+    const body = { rev: mine.rev, folders: [{ id: 'f_plan', name: 'Planilhas', children: [] }], alerts: {}, sheets: { f_plan: [sheet] },
+      files: { root: [], f_plan: [{ id: 'doc_g', name: 'Contrato G', contractType: 'Principal', endDate: day(40), noticeDays: 30, renewal: { status: 'renovar', owner: 'Bia' } }] },
+      vendors: { f_plan: { '11222333000144': { name: 'Fornecedor G', docs: [{ id: 'vd1', type: 'CNDT Trabalhista', valid: day(12) }] } }, f_sumiu: { '1': { docs: [] } } } };
+    assert.equal((await bia.call('PUT', `/spaces/${mine.id}`, body)).status, 200);
+    const back = (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.id === mine.id).data;
+    assert.deepEqual(Object.keys(back.vendors), ['f_plan'], 'documentos de pasta inexistente são descartados');
+    assert.equal(back.vendors.f_plan['11222333000144'].docs[0].type, 'CNDT Trabalhista');
+    const sh = back.sheets.f_plan[0];
+    assert.equal(sh.renew['n:g1'].notice, 60);
+    assert.equal(sh.lastChange.changed[0].to, '01/01/2030');
+    assert.equal(sh.source.kind, 'graph');
+    assert.equal(back.files.f_plan[0].noticeDays, 30);
+    assert.equal(back.files.f_plan[0].renewal.status, 'renovar');
+    const bad = { ...body, rev: (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.id === mine.id).rev, sheets: { f_plan: [{ ...sheet, source: { kind: 'graph', url: 'nao-e-link' } }] } };
+    assert.equal((await bia.call('PUT', `/spaces/${mine.id}`, bad)).status, 400, 'link do OneDrive precisa ser um endereço válido');
+  });
+
   it('detecta conflito de versão', async () => {
     const r = await ana.call('PUT', `/spaces/${shared}`, { rev: 0, folders: [], files: { root: [] }, alerts: {} });
     assert.equal(r.status, 409);
@@ -286,7 +310,8 @@ describe('Autec API 2.0', () => {
     const br = (iso: string) => iso.split('-').reverse().join('/');
     const mine = (await ana.call('GET', '/spaces')).json.spaces.find((s: any) => s.kind === 'personal');
     const body = { rev: mine.rev, folders: [{ id: 'f_av', name: 'Avisos', children: [] }], alerts: {},
-      files: { root: [], f_av: [{ id: 'doc_av', name: 'Contrato Limpeza Predial', contractType: 'Principal', endDate: day(10), parties: ['Renapsi', 'Limpa Tudo Ltda'], cnpj: ['—', '11.222.333/0001-44'], value: 'R$ 900,00' }] },
+      files: { root: [], f_av: [{ id: 'doc_av', name: 'Contrato Limpeza Predial', contractType: 'Principal', endDate: day(40), noticeDays: 30, parties: ['Renapsi', 'Limpa Tudo Ltda'], cnpj: ['—', '11.222.333/0001-44'], value: 'R$ 900,00' }] },
+      vendors: { f_av: { '99888777000166': { name: 'Vigilância Forte', docs: [{ id: 'vd_av', type: 'CND Federal', valid: day(15) }] } } },
       sheets: { f_av: [{ id: 'sh_av', name: 'Controle', cols: ['Nº', 'Fornecedor', 'Fim', 'Status', 'CNPJ'], map: { numero: 0, fornecedor: 1, fim: 2, status: 3, cnpj: 4 },
         rows: [['PJ7', 'Vigilância Forte', br(day(20)), 'Vigente', '99.888.777/0001-66'], ['PJ8', 'Encerrada SA', br(day(5)), 'Encerrado', ''], ['AL1', 'Limpa Tudo', br(day(10)), 'Vigente', '11.222.333/0001-44']] }] } };
     assert.equal((await ana.call('PUT', `/spaces/${mine.id}`, body)).status, 200);
@@ -301,10 +326,12 @@ describe('Autec API 2.0', () => {
     const t = await ana.call('POST', '/notifications/test');
     assert.equal(t.status, 200);
     assert.equal(t.json.email, true);
-    assert.equal(t.json.items, 2, 'contrato + linha da planilha; a encerrada e a repetida (mesmo CNPJ) ficam de fora');
+    assert.equal(t.json.items, 3, 'prazo de aviso do contrato (o término está fora dos 30 dias), linha da planilha e certidão; a encerrada e a repetida (mesmo CNPJ) ficam de fora');
     const mail = sentMail.at(-1);
     assert.equal(mail.to, 'ana@renapsi.org.br');
-    assert.match(mail.text, /Contrato Limpeza Predial/);
+    assert.match(mail.text, /Avisar até aqui se não for renovar: Contrato Limpeza Predial/);
+    assert.match(mail.text, /prazo de aviso vence em 10 dia/);
+    assert.match(mail.text, /CND Federal de Vigilância Forte/);
     assert.match(mail.text, /Vigilância Forte/);
     assert.doesNotMatch(mail.text, /Encerrada SA/);
 
@@ -318,6 +345,7 @@ describe('Autec API 2.0', () => {
     const ics = await feed.text();
     assert.match(ics, /BEGIN:VCALENDAR/);
     assert.match(ics, /SUMMARY:Vence: Contrato Limpeza Predial/);
+    assert.match(ics, /SUMMARY:Avisar até aqui se não for renovar/);
     assert.match(ics, /TRIGGER:-P30D/);
     assert.equal((await fetch(base + '/agenda/token-invalido-de-teste-123456.ics')).status, 404);
     await ana.call('POST', '/notifications/calendar');

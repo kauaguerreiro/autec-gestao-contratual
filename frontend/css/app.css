@@ -1553,3 +1553,10 @@ button.sh-lrow:hover{background:var(--s3)}
 .shc-f{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px;color:var(--t2)}
 .shc-f span:first-child{color:var(--t3);min-width:120px}
 .shc-f s{color:var(--d-late)}.shc-f b{font-weight:600;color:var(--d-ok)}
+/* planilha ligada ao OneDrive / SharePoint */
+.od{margin-top:14px;padding-top:12px;border-top:1px solid var(--b1)}
+.od-row{display:flex;gap:8px}
+.od-row .modal-input{flex:1;margin:0}
+.od-row .btn-ghost{flex:none;padding:0 16px}
+.od-note{margin-top:6px;font-size:11.5px;line-height:1.5;color:var(--t3)}
+.od-tag{color:var(--navy);font-weight:500}

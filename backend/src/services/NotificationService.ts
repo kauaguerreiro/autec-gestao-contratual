@@ -242,7 +242,7 @@ export class NotificationService {
       const next = iso(new Date(Date.parse(it.end + 'T00:00:00Z') + 864e5)).replace(/-/g, '');
       const desc = [`Término da vigência: ${it.end.split('-').reverse().join('/')}`, it.party && `Fornecedor: ${it.party}`, it.value && `Valor: ${it.value}`, `Espaço: ${it.space}`, `Origem: ${it.source}`].filter(Boolean).join('\n');
       lines.push('BEGIN:VEVENT', `UID:${it.uid}@autec`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${next}`,
-        `SUMMARY:${icsText(`Vence: ${it.name}`)}`, `DESCRIPTION:${icsText(desc)}`, 'TRANSP:TRANSPARENT',
+        `SUMMARY:${icsText(it.kind && it.kind !== 'fim' ? it.name : `Vence: ${it.name}`)}`, `DESCRIPTION:${icsText(desc)}`, 'TRANSP:TRANSPARENT',
         'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(`Vence em ${days} dias: ${it.name}`)}`, `TRIGGER:-P${days}D`, 'END:VALARM',
         'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(`Vence em 7 dias: ${it.name}`)}`, 'TRIGGER:-P7D', 'END:VALARM',
         'END:VEVENT');
