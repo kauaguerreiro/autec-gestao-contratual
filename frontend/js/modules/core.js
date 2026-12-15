@@ -1,7 +1,5 @@
 /* Autec — Estado, utilitários, árvore de pastas e navegação */
-// ══════════════════════════════════════════════
-//  STATE
-// ══════════════════════════════════════════════
+// ── STATE ──
 const S = {
   folder: null,
   file: null,
@@ -9,14 +7,12 @@ const S = {
   view: 'dashboard',
   prevView: 'dashboard',
   search: '',
-  expandedFolders: new Set(['f1','f2']),
+  expandedFolders: new Set(),
   drawerMode: null,
   bannerDismissed: false
 };
 
-// ══════════════════════════════════════════════
-//  HELPERS
-// ══════════════════════════════════════════════
+// ── HELPERS ──
 function fmtDate(d){
   if(!d||d==='—') return '—';
   const[y,m,day]=d.split('-'); return `${day}/${m}/${y}`;
@@ -103,11 +99,8 @@ function daysLabel(d){
   if(d===1) return 'Vence amanhã';
   return `${d} dias`;
 }
-function fmtMoney(v){ const n=parseVal(v); if(!n) return '—'; return 'R$ '+n.toLocaleString('pt-BR',{minimumFractionDigits:2}); }
 
-// ══════════════════════════════════════════════
-//  BADGE BUILDERS
-// ══════════════════════════════════════════════
+// ── BADGE BUILDERS ──
 const STATUS_LBL={active:'Ativo',expiring:'Vencendo',overdue:'Vencido',expired:'Encerrado',pending:'Não lido'};
 function typeBadge(t){
   const map={Principal:'badge-principal',Aditivo:'badge-aditivo',Distrato:'badge-distrato'};
@@ -119,9 +112,7 @@ function statusBadge(s){
   return `<span class="badge ${map[s]||'badge-outro'}"><span class="badge-dot"></span>${lbl[s]||'—'}</span>`;
 }
 
-// ══════════════════════════════════════════════
-//  NAV TREE
-// ══════════════════════════════════════════════
+// ── NAV TREE ──
 const ICONS={
   building:`<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="11" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M5 4V3a1 1 0 011-1h4a1 1 0 011 1v1" stroke="currentColor" stroke-width="1.3"/><path d="M6 9h4M8 7v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
   truck:`<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><rect x="1" y="5" width="10" height="7" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M11 7l3 2v3h-3V7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="4" cy="13" r="1.5" fill="currentColor"/><circle cx="12" cy="13" r="1.5" fill="currentColor"/></svg>`,
@@ -205,9 +196,7 @@ function toggleExpand(e,id){
   renderNav();
 }
 
-// ══════════════════════════════════════════════
-//  FOLDER NAVIGATION
-// ══════════════════════════════════════════════
+// ── FOLDER NAVIGATION ──
 function clearSearch(){
   S.search='';
   const inp=document.getElementById('searchInput'); if(inp) inp.value='';
@@ -234,9 +223,7 @@ function updateExpiringCount(){
   if(el){el.textContent=n; el.style.display=n?'':'none';}
 }
 
-// ══════════════════════════════════════════════
-//  BREADCRUMB
-// ══════════════════════════════════════════════
+// ── BREADCRUMB ──
 function renderBreadcrumb(){
   const nb=document.querySelector('#tbNewFolder span'); if(nb) nb.textContent=newFolderLabel();
   const el=document.getElementById('breadcrumb');
@@ -256,9 +243,7 @@ function renderBreadcrumb(){
   el.innerHTML=h;
 }
 
-// ══════════════════════════════════════════════
-//  WORKSPACE RENDERER
-// ══════════════════════════════════════════════
+// ── WORKSPACE RENDERER ──
 function renderWorkspace(){
   const el=document.getElementById('workspaceContent');
   updateExpiringCount();

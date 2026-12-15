@@ -141,14 +141,12 @@ function xPage(ws,printRows){
   ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,
     horizontalCentered:true,margins:{left:0.4,right:0.4,top:0.5,bottom:0.6,header:0.2,footer:0.3},
     ...(printRows?{printTitlesRow:printRows}:{})};
-  ws.headerFooter={oddFooter:'&L&8&K667285Autec — Gestão de Contratos&C&8&K667285Documento de uso interno&R&8&K667285Página &P de &N'};
+  ws.headerFooter={oddFooter:'&L&8&K667285Autec — Gestão de contratos&C&8&K667285Documento de uso interno&R&8&K667285Página &P de &N'};
 }
 
 
-// ─────────────────────────────────────────────
-//  Gráficos (desenhados em canvas e inseridos como imagem)
-//  mk(w,h) deve devolver um canvas — no navegador, document.createElement
-// ─────────────────────────────────────────────
+// ── Gráficos (desenhados em canvas e inseridos como imagem) ──
+// mk(w,h) deve devolver um canvas — no navegador, document.createElement
 const CH_FONT="'IBM Plex Sans','Segoe UI',Calibri,Arial,sans-serif";
 const MESES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const moneyShort=v=>{
@@ -274,13 +272,11 @@ function renderReportCharts(files,mk){
   }catch(e){ console.warn('[Autec] gráficos não gerados',e); return null; }
 }
 
-// ─────────────────────────────────────────────
-//  Monta o workbook (sem dependências de DOM)
-// ─────────────────────────────────────────────
+// ── Monta o workbook (sem dependências de DOM) ──
 function buildReportWorkbook(ExcelJS,files,{scope='Todos os espaços',logo=null,charts=null}={}){
   const rows=reportRows(files);
   const wb=new ExcelJS.Workbook();
-  wb.creator='Autec — Gestão de Contratos'; wb.company='Autec'; wb.title='Relatório de Contratos';
+  wb.creator='Autec — Gestão de contratos'; wb.company='Autec'; wb.title='Relatório de Contratos';
   wb.created=wb.modified=new Date();
   wb.calcProperties.fullCalcOnLoad=true;
   const logoId=logo?wb.addImage({base64:logo,extension:'png'}):null;
@@ -292,7 +288,7 @@ function buildReportWorkbook(ExcelJS,files,{scope='Todos os espaços',logo=null,
   const sumBy=pred=>rows.filter(pred).reduce((a,r)=>a+(r.value||0),0);
   const total=sumBy(()=>true);
 
-  // ═════════════ ABA 1 — RESUMO EXECUTIVO ═════════════
+  // ── ABA 1 — RESUMO EXECUTIVO ──
   const rs=wb.addWorksheet('Resumo executivo',{views:[{showGridLines:false,zoomScale:100}],properties:{tabColor:{argb:argb(XC.navy)}}});
   rs.columns=[{width:3},...Array(8).fill({width:15.5}),{width:3}];
   const RL=10;
@@ -416,7 +412,7 @@ function buildReportWorkbook(ExcelJS,files,{scope='Todos os espaços',logo=null,
   nt.font=xfont({size:8,italic:true,color:XC.t3}); nt.alignment={wrapText:true,vertical:'top'}; rs.getRow(r).height=26;
   xPage(rs);
 
-  // ═════════════ ABA 2 — CONTRATOS (base detalhada) ═════════════
+  // ── ABA 2 — CONTRATOS (base detalhada) ──
   const cols=[
     {h:'Nº',w:6,al:'center'},{h:'Documento',w:42,al:'left'},{h:'Espaço',w:30,al:'left'},{h:'Tipo',w:18,al:'left'},
     {h:'Status',w:13,al:'center'},{h:'Valor mensal',w:17,al:'right'},{h:'Início',w:12,al:'center'},{h:'Término',w:12,al:'center'},
@@ -471,9 +467,7 @@ function buildReportWorkbook(ExcelJS,files,{scope='Todos os espaços',logo=null,
   return wb;
 }
 
-// ─────────────────────────────────────────────
-//  Ponto de entrada usado pelos botões
-// ─────────────────────────────────────────────
+// ── Ponto de entrada usado pelos botões ──
 async function exportReport(files,filename,scope){
   if(!files||!files.length){showToast('Nenhum documento para exportar','var(--amber)'); return;}
   filename=String(filename||`autec-contratos-${todayISO()}`).replace(/\.(csv|xlsx?)$/i,'')+'.xlsx';
@@ -494,4 +488,3 @@ async function exportReport(files,filename,scope){
   }
 }
 
-if(typeof module!=='undefined') module.exports={buildReportWorkbook,renderReportCharts};

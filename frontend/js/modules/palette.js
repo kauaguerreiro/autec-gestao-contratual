@@ -1,7 +1,5 @@
 /* Autec — Busca rápida (Ctrl+K / ⌘K): telas, ações, pastas e contratos */
-// ══════════════════════════════════════════════
-//  BUSCA RÁPIDA
-// ══════════════════════════════════════════════
+// ── BUSCA RÁPIDA ──
 const PAL={items:[],sel:0};
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 

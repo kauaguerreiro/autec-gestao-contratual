@@ -8,7 +8,6 @@ function str(name: string, fallback = ''): string {
 
 export const env = {
   port: Number(str('PORT', '3000')),
-  nodeEnv: str('NODE_ENV', 'development'),
   isProd: str('NODE_ENV') === 'production',
   corsOrigins: str('CORS_ORIGINS').split(',').map((s) => s.trim()).filter(Boolean),
 

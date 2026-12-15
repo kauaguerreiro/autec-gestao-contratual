@@ -1,7 +1,5 @@
 /* Autec — Dados e persistência (sem dados de exemplo) */
-// ══════════════════════════════════════════════
-//  DATA
-// ══════════════════════════════════════════════
+// ── DATA ──
 // Começa vazio: a plataforma mostra apenas o que for inserido nela.
 const DATA = { folders:[], files:{ root:[] } };
 
@@ -28,9 +26,7 @@ function purgeSampleData(){
 }
 
 
-// ══════════════════════════════════════════════
-//  PERSISTÊNCIA (dados no localStorage, arquivos no IndexedDB)
-// ══════════════════════════════════════════════
+// ── PERSISTÊNCIA (dados no localStorage, arquivos no IndexedDB) ──
 // Modo local: cada conta tem seus próprios dados neste navegador (autec_data_v1_<id do usuário>).
 const DATA_KEY_LEGACY='autec_data_v1'; // versões antigas guardavam tudo numa chave só, compartilhada
 let localUserId=null;

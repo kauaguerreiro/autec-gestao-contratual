@@ -1,10 +1,5 @@
 /* Autec — Tela Visão geral */
-// ══════════════════════════════════════════════
-//  DASHBOARD (home)
-// ══════════════════════════════════════════════
-// ══════════════════════════════════════════════
-//  CARTEIRA (base comum para visão geral)
-// ══════════════════════════════════════════════
+// ── CARTEIRA (base comum para visão geral) ──
 function portfolio(){
   const all=allFilesList();
   const contracts=all.filter(f=>f.contractType==='Principal'||(f.contractType==='Aditivo'&&!(f.parentId&&findFile(f.parentId))));

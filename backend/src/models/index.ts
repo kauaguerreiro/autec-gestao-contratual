@@ -73,14 +73,6 @@ export interface ContractDocument {
   [key: string]: unknown;
 }
 
-/** Formato do espaço de trabalho trocado com o front-end. */
-export interface Workspace {
-  rev: number;
-  folders: FolderNode[];
-  files: Record<string, ContractDocument[]>;
-  alerts: Record<string, number>;
-}
-
 export interface StoredFile {
   documentId: string;
   spaceId: number;

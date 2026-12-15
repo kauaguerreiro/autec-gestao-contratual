@@ -1,7 +1,5 @@
 /* Autec — Prévia, edição, exportação Excel, alertas e modais */
-// ══════════════════════════════════════════════
-//  PRÉVIA DO DOCUMENTO NO PAINEL
-// ══════════════════════════════════════════════
+// ── PRÉVIA DO DOCUMENTO NO PAINEL ──
 const PDFJS_URL='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFJS_WORKER='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 let pdfjsPromise=null;
@@ -19,7 +17,6 @@ function loadPdfJs(){
 const previewCache=new Map(); // id -> elemento já renderizado
 let previewToken=0;
 function cachePreview(id,el){previewCache.set(id,el); if(previewCache.size>6){previewCache.delete(previewCache.keys().next().value);}}
-function dropPreview(id){previewCache.delete(id);}
 
 async function renderPreview(f){
   const host=document.getElementById('docPages'); if(!host) return;
@@ -72,9 +69,7 @@ async function renderPreview(f){
   }
 }
 
-// ══════════════════════════════════════════════
-//  ABRIR DOCUMENTO
-// ══════════════════════════════════════════════
+// ── ABRIR DOCUMENTO ──
 async function openDocument(id){
   const f=findFile(id); if(!f) return;
   if(!f.hasBlob){showToast('Documento de exemplo, sem arquivo anexado','var(--amber)'); return;}
@@ -96,9 +91,7 @@ async function openDocument(id){
   }catch(e){ if(win) win.close(); showToast('Não foi possível abrir o arquivo','var(--red)'); }
 }
 
-// ══════════════════════════════════════════════
-//  SALVAR EDIÇÕES DO PAINEL
-// ══════════════════════════════════════════════
+// ── SALVAR EDIÇÕES DO PAINEL ──
 function saveDrawer(id){
   const f=findFile(id); if(!f) return;
   if(!guardEditFile(id)) return;
@@ -116,23 +109,17 @@ function saveDrawer(id){
   showToast('Alterações salvas','var(--green)');
 }
 
-// ══════════════════════════════════════════════
-//  EXPORTAÇÃO (Excel — ver modules/export.js)
-// ══════════════════════════════════════════════
-// Mantido por compatibilidade com chamadas antigas
-function exportCSV(files,filename,scope){ return exportReport(files,filename,scope); }
+// ── EXPORTAÇÃO (Excel — ver modules/export.js) ──
 function slug(t){return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'relatorio';}
 function exportFolderReport(fid){const f=findFolder(fid); if(!f) return; const path=(getFolderPath(fid)||[]).map(n=>n.name).join(' / ')||f.name; exportReport(getAllDescendantFiles(fid),`autec-${slug(f.name)}-${todayISO()}.xlsx`,path);}
 function exportAllReport(){exportReport(allFilesList(),`autec-contratos-${todayISO()}.xlsx`,'Todos os espaços');}
 
-// ══════════════════════════════════════════════
-//  ALERTAS DE VENCIMENTO
-// ══════════════════════════════════════════════
+// ── ALERTAS DE VENCIMENTO ──
 function openAlertModal(fid){
   if(!guardEdit(fid)) return;
   const folder=findFolder(fid); if(!folder) return;
   const cur=DATA.alerts[fid]||'';
-  const ov=makeModal(`<div class="modal" style="max-width:400px">
+  makeModal(`<div class="modal" style="max-width:400px">
     <div class="modal-title">Alerta de vencimento</div>
     <div class="modal-sub" style="margin-bottom:14px">Contratos de <strong style="color:var(--t1)">${esc(folder.name)}</strong> (e subpastas) serão marcados como <em>Vencendo</em> e aparecerão em Vencimentos com esta antecedência.</div>
     <div class="modal-label">Avisar com antecedência de</div>
@@ -157,9 +144,7 @@ function removeAlert(fid){
 }
 function setGlobalAlert(v){DATA.alerts.__global=Number(v)||DEFAULT_ALERT_DAYS; saveData(); refreshAll();}
 
-// ══════════════════════════════════════════════
-//  MODAL GENÉRICO
-// ══════════════════════════════════════════════
+// ── MODAL GENÉRICO ──
 function makeModal(html){
   closeModal();
   const ov=document.createElement('div');

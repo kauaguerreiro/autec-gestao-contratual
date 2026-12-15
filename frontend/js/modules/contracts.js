@@ -1,10 +1,5 @@
 /* Autec — Tabela de contratos, painel de detalhamento, arrastar e soltar, upload */
-// ══════════════════════════════════════════════
-//  FOLDER VIEW
-// ══════════════════════════════════════════════
-// ══════════════════════════════════════════════
-//  CONTRACT TABLE
-// ══════════════════════════════════════════════
+// ── CONTRACT TABLE ──
 function renderContractTable(files, container, opts={}){
   if(!container) return;
   if(!files.length){
@@ -83,14 +78,7 @@ function renderContractTable(files, container, opts={}){
   </div>`;
 }
 
-// ══════════════════════════════════════════════
-//  DASHBOARD TABLE RENDER (called after DOM ready)
-// ══════════════════════════════════════════════
-
-
-// ══════════════════════════════════════════════
-//  FILE SELECTION → DRAWER
-// ══════════════════════════════════════════════
+// ── FILE SELECTION → DRAWER ──
 function selectFile(id){
   const f=findFile(id); if(!f) return;
   S.file=id; S.drawerMode='file';
@@ -157,8 +145,6 @@ function openFileDrawer(f){
   drawer.className='drawer open';
   document.getElementById('drawerTitle').textContent='Detalhamento do contrato';
 
-  // Related docs
-  const allFiles=allFilesList();
   const related=relatedDocs(f);
   const ids=[...partyIds(f)];
   const fmtId=d=>d.length===14?d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,'$1.$2.$3/$4-$5'):d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');
@@ -221,7 +207,6 @@ function openFileDrawer(f){
 
   document.getElementById('drawerBody').innerHTML=`
     <div style="padding:20px" class="${dis?'ai-locked':''}">
-      <!-- Header -->
       <div class="cd-header">
         <div class="cd-file-name">${esc(f.name)}</div>
         <div class="cd-badges">
@@ -237,7 +222,6 @@ function openFileDrawer(f){
 
       ${confHtml}
 
-      <!-- Prévia do documento -->
       ${f.hasBlob?`
       <div class="doc-preview" title="Passe o mouse e role para ler">
         <div class="doc-pages" id="docPages"><div class="doc-loading"><span class="ai-spin"></span>Carregando prévia…</div></div>
@@ -253,7 +237,6 @@ function openFileDrawer(f){
       </div>`}
 
       ${objHtml}
-      <!-- Vigência -->
       <div class="cd-section">
         <div class="cd-section-title">Vigência</div>
         <div class="cd-grid">
@@ -269,7 +252,6 @@ function openFileDrawer(f){
         ${statusNote(f)}
       </div>
 
-      <!-- Valor -->
       <div class="cd-section">
         <div class="cd-section-title">Valor e pagamento</div>
         <div class="cd-grid">
@@ -288,7 +270,6 @@ function openFileDrawer(f){
         </div>
       </div>
 
-      <!-- Partes -->
       <div class="cd-section">
         <div class="cd-section-title">Partes envolvidas</div>
         ${(f.parties||[]).map((p,i)=>`
@@ -299,7 +280,6 @@ function openFileDrawer(f){
           </div>`).join('')}
       </div>
 
-      <!-- Vinculados -->
       ${historyHtml}
       ${relatedHtml}
     </div>
@@ -316,9 +296,7 @@ function openFileDrawer(f){
   if(!canEditFile(f.id)) document.querySelectorAll('#drawerBody input, #drawerBody select, #drawerBody textarea').forEach(el=>{el.disabled=true;});
 }
 
-// ══════════════════════════════════════════════
-//  FOLDER DRAWER (second click)
-// ══════════════════════════════════════════════
+// ── FOLDER DRAWER (second click) ──
 function openFolderDrawer(fid){
   const folder=findFolder(fid); if(!folder) return;
   const files=getAllDescendantFiles(fid);
@@ -404,9 +382,7 @@ function closeDrawer(){
   S.file=null; S.drawerMode=null;
 }
 
-// ══════════════════════════════════════════════
-//  SORT
-// ══════════════════════════════════════════════
+// ── SORT ──
 function setSort(s,btn){
   S.sort=s;
   document.querySelectorAll('.ctrl-btn').forEach(b=>b.classList.remove('active'));
@@ -414,18 +390,14 @@ function setSort(s,btn){
   renderWorkspace();
 }
 
-// ══════════════════════════════════════════════
-//  ALERT
-// ══════════════════════════════════════════════
+// ── ALERT ──
 function dismissAlert(){
   S.bannerDismissed=true;
   const b=document.getElementById('alertBanner');
   if(b){b.style.opacity='0';b.style.transform='translateY(-6px)';b.style.transition='all .2s';setTimeout(()=>b.remove(),200);}
 }
 
-// ══════════════════════════════════════════════
-//  DRAG & DROP
-// ══════════════════════════════════════════════
+// ── DRAG & DROP ──
 let dragCnt=0;
 const ACCEPT_RE=/\.(pdf|doc|docx)$/i;
 function appVisible(){return document.getElementById('appRoot').style.display!=='none';}
@@ -470,13 +442,8 @@ async function collectDropped(dt){
   return out;
 }
 
-function onDragOver(e){e.preventDefault();}
-function onDragLeave(e){e.preventDefault();}
-function onDrop(e){e.preventDefault();}
 
-// ══════════════════════════════════════════════
-//  UPLOAD
-// ══════════════════════════════════════════════
+// ── UPLOAD ──
 function triggerUpload(){
   if(!guardEdit(curFolderId()||'root')) return;
   const inp=document.createElement('input');
@@ -539,4 +506,3 @@ function startUpload(entries){
     else if(!aiConfigPrompted){ aiConfigPrompted=true; setTimeout(()=>openAISettings(API.online?'A leitura por IA não está configurada no servidor':'Para ler os contratos automaticamente, informe a chave da API da Anthropic'),600); }
   })();
 }
-function simulateUpload(count,files){ if(files) startUpload(files.map(file=>({file,path:[]}))); }

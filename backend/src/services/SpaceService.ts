@@ -294,5 +294,3 @@ export class SpaceService {
     return this.cipher.encryptJson(data, `space:${spaceId}`);
   }
 }
-
-export type { FolderNode };

@@ -1,7 +1,5 @@
 /* Autec — Explorador de arquivos, pastas e edição */
-// ══════════════════════════════════════════════
-//  EXPLORADOR DE ARQUIVOS (estilo OneDrive)
-// ══════════════════════════════════════════════
+// ── EXPLORADOR DE ARQUIVOS (estilo OneDrive) ──
 const FOLDER_SVG=(w=22)=>`<svg width="${w}" height="${Math.round(w*.82)}" viewBox="0 0 24 20" fill="none" aria-hidden="true"><path d="M1 3.2C1 2 2 1 3.2 1h5.6c.6 0 1.1.2 1.5.6L12 3.3h8.8C22 3.3 23 4.3 23 5.5V7H1V3.2z" fill="#C98F1F"/><path d="M1 6.2h22v10.6c0 1.2-1 2.2-2.2 2.2H3.2C2 19 1 18 1 16.8V6.2z" fill="#F0BE4B"/><path d="M1 6.2h22v1H1z" fill="#FFF" opacity=".35"/></svg>`;
 function FILE_SVG(type,w=22){
   const t=(type||'pdf').toLowerCase();
@@ -50,7 +48,7 @@ function isDescendant(folderId,maybeChildId){
   return (getFolderPath(maybeChildId)||[]).some(n=>n.id===folderId);
 }
 
-// ---------- estado de seleção / ordenação / layout ----------
+// ── estado de seleção / ordenação / layout ──
 S.sel=new Set();
 S.exSort={key:'nome',dir:1};
 S.layout=(()=>{try{return LS.getItem('autec_layout')||'list';}catch(e){return 'list';}})();
@@ -75,7 +73,7 @@ function clearSel(){S.sel.clear(); renderWorkspace();}
 function openFolder(id){selectFolder(id);}
 function goFiles(){goView('files');}
 
-// ---------- render ----------
+// ── render ──
 function renderExplorer(el){
   const fid=curFolderId();
   const folders=[...childFoldersOf(fid)];
@@ -222,7 +220,7 @@ function explorerHead(){
   return `<div class="page-head ex-head-wrap"><h1 class="ex-path">${parts.join('')}</h1></div>`;
 }
 
-// ---------- arrastar para mover ----------
+// ── arrastar para mover ──
 let dndKeys=null;
 function dndStart(e,key){
   dndKeys=S.sel.has(key)?[...S.sel]:[key];
@@ -262,7 +260,7 @@ function dndDrop(e,target){
 }
 function canDropIntoKeys(keys,target){const k=dndKeys; dndKeys=keys; const ok=canDropInto(target); dndKeys=k; return ok;}
 
-// ---------- mover ----------
+// ── mover ──
 function parentOfFolder(id){const p=getFolderPath(id)||[]; return p.length>1?p[p.length-2].id:'root';}
 function moveItems(keys,target){
   if(!sameSpaceMove(keys,target)){ showToast('Não é possível mover para cá: o destino é outro espaço ou é somente leitura','var(--amber)'); return; }
@@ -314,7 +312,7 @@ function pickMove(id,btn){
   const go=document.getElementById('mvGo'); if(go) go.disabled=false;
 }
 
-// ---------- ações em lote ----------
+// ── ações em lote ──
 function renameSelected(){
   const k=[...S.sel][0]; if(!k) return;
   k.startsWith('d:')?openEditFolderModal(k.slice(2)):openEditModal(k.slice(2));
@@ -351,9 +349,7 @@ function doDeleteSelected(){
   showToast(`${keys.length} ${keys.length>1?'itens':'item'} excluído${keys.length>1?'s':''}`,'var(--red)');
 }
 
-// ══════════════════════════════════════════════
-//  SEARCH
-// ══════════════════════════════════════════════
+// ── SEARCH ──
 function filterNav(q){
   const term=q.trim().toLowerCase();
   if(!term){
@@ -367,9 +363,7 @@ function filterNav(q){
   refreshAll();
 }
 
-// ══════════════════════════════════════════════
-//  TOAST
-// ══════════════════════════════════════════════
+// ── TOAST ──
 let toastT;
 function showToast(msg,color='var(--green)'){
   const t=document.getElementById('toast');
@@ -379,9 +373,7 @@ function showToast(msg,color='var(--green)'){
   toastT=setTimeout(()=>t.classList.remove('show'),2800);
 }
 
-// ══════════════════════════════════════════════
-//  FOLDER EDIT & DELETE
-// ══════════════════════════════════════════════
+// ── FOLDER EDIT & DELETE ──
 function openEditFolderModal(id){
   const folder=findFolder(id); if(!folder) return;
   if(isSharedRoot(id)){ if((spaceMeta(folder.space.id)||{}).role!=='owner'){ showToast('Só o dono pode renomear este espaço','var(--amber)'); return; } }
@@ -462,7 +454,6 @@ function removeFolderFromTree(id, nodes){
 }
 
 function deleteAllFilesInFolder(id){
-  // delete files of this folder (e arquivos anexados)
   (DATA.files[id]||[]).forEach(f=>{if(f.hasBlob) blobDB.del(f.id);});
   delete DATA.files[id];
   delete DATA.alerts[id];
@@ -482,8 +473,7 @@ function doDeleteFolder(id){
   showToast('Espaço excluído','var(--red)');
 }
 
-// ══════════════════════════════════════════════
-//  DELETE (document)
+// ── DELETE (document) ──
 function confirmDelete(id){
   const f=findFile(id); if(!f) return;
   if(!guardEditFile(id)) return;
@@ -520,9 +510,7 @@ function doDelete(id){
   showToast('Documento excluído','var(--red)');
 }
 
-// ══════════════════════════════════════════════
-//  EDIT MODAL
-// ══════════════════════════════════════════════
+// ── EDIT MODAL ──
 function openEditModal(id){
   const f=findFile(id); if(!f) return;
   if(!guardEditFile(id)) return;
