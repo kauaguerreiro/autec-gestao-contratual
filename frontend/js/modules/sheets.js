@@ -507,6 +507,26 @@ function shTerm(sh,row,st){
 const shInitials=n=>String(n||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 const SH_RANK={vencido:0,vencendo:1,ativo:2,semprazo:3,encerrado:4};
 
+/** Faixa "O que mudou na última atualização", com detalhes ao abrir. */
+function shChangeHtml(sh){
+  const c=sh.lastChange; if(!c) return '';
+  const n=c.added.length+c.removed.length+c.changed.length;
+  const rows=new Set(c.changed.map(x=>x.key)).size;
+  const open=S.shChOpen===sh.id;
+  if(!n) return `<div class="shc shc-none">Última atualização em ${shWhen(c.at)}: nenhum contrato mudou em relação à versão anterior.</div>`;
+  const list=(t,arr,cls)=>arr.length?`<div class="shc-g"><h4 class="${cls}">${t} (${arr.length})</h4><ul>${arr.slice(0,60).map(x=>`<li>${esc(x)}</li>`).join('')}${arr.length>60?`<li class="shc-more">e mais ${arr.length-60}</li>`:''}</ul></div>`:'';
+  const byKey={}; c.changed.forEach(x=>(byKey[x.key]=byKey[x.key]||[]).push(x));
+  return `<div class="shc ${open?'open':''}">
+    <button class="shc-h" onclick="S.shChOpen=${open?'null':`'${sh.id}'`};renderWorkspace()">
+      <span><strong>O que mudou</strong> na atualização de ${shWhen(c.at)}:</span>
+      ${c.added.length?`<span class="shc-n add">+${c.added.length} novo${c.added.length===1?'':'s'}</span>`:''}
+      ${c.removed.length?`<span class="shc-n rem">−${c.removed.length} saíram</span>`:''}
+      ${rows?`<span class="shc-n chg">${rows} alterado${rows===1?'':'s'}</span>`:''}
+      <span class="shc-tg">${open?'Fechar':'Ver detalhes'}</span></button>
+    ${open?`<div class="shc-b">${list('Novos na planilha',c.added,'add')}${list('Saíram da planilha',c.removed,'rem')}
+      ${rows?`<div class="shc-g"><h4 class="chg">Alterados (${rows})</h4>${Object.entries(byKey).slice(0,60).map(([k,arr])=>`<div class="shc-c"><strong>${esc(k)}</strong>${arr.map(x=>`<div class="shc-f"><span>${esc(x.field)}</span><s>${esc(x.from)||'(vazio)'}</s><span>→</span><b>${esc(x.to)||'(vazio)'}</b></div>`).join('')}</div>`).join('')}</div>`:''}</div>`:''}
+  </div>`;
+}
 /** Filtros pelas colunas da planilha e números. */
 function shTopHtml(sh,fid){
   const {links}=shCheck(sh,fid);
@@ -603,6 +623,7 @@ function renderSheetPanel(el,sh,fid){
         <button class="tb-btn tb-btn-primary" onclick="exportSheet('${sh.id}')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2.5V11M4.5 7.5L8 11l3.5-3.5M2.5 13.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Exportar Excel</span></button>
       </div>
     </div>
+    ${shChangeHtml(sh)}
     ${shTopHtml(sh,fid)}
 
     <section class="db-panel sh-list-panel">
@@ -760,12 +781,10 @@ function shMapStep(){
     </div>
   </div>`);
 }
-function shCommit(){
-  const d=shDraft; if(!d) return;
-  const name=(document.getElementById('shName')?.value||d.name||'Planilha').trim().slice(0,120)||'Planilha';
-  const now=new Date().toISOString();
+/** Linhas aproveitáveis do rascunho, com datas do Excel formatadas. Devolve null se não houver contrato. */
+function shBuildRec(d,name,now){
   const use=shUsable(d.rows,d.map);
-  if(!use.length){ showToast('Nenhuma linha com contrato. Confira as colunas escolhidas.','var(--amber)'); return; }
+  if(!use.length) return null;
   const dateCols=new Set([d.map.inicio,d.map.fim,...d.cols.map((c,i)=>/\bdata\b|vigencia|encerramento/.test(shNorm(c))?i:-1)].filter(i=>i>=0));
   const rows=use.map(i=>d.rows[i].map((c,j)=>{
     if(dateCols.has(j)&&/^\d{5}(\.\d+)?$/.test(c)){ const iso=shDate(c); if(iso) return fmtDate(iso); }
@@ -773,10 +792,31 @@ function shCommit(){
     return c;
   }));
   const lines=use.map(i=>d.lines?.[i]??i+2);
-  const rec={name,cols:d.cols,rows,lines,map:d.map,sheetName:d.sheetName||'',updatedAt:now};
+  return {name,cols:d.cols,rows,lines,map:d.map,sheetName:d.sheetName||'',updatedAt:now};
+}
+/** O que mudou entre a versão atual da planilha e a nova: contratos que entraram, saíram e campos alterados. */
+function shDiff(old,rec){
+  const label=(sh,row,i)=>[shGet(sh,row,'numero'),shGet(sh,row,'fornecedor')||shGet(sh,row,'objeto')].filter(Boolean).join(' · ')||`Linha ${(sh.lines||[])[i]??i+1}`;
+  const index=sh=>{ const m=new Map(); sh.rows.forEach((row,i)=>{ const k=shRowKey(sh,row,i); if(!m.has(k)) m.set(k,i); }); return m; };
+  const A=index(old), B=index(rec), added=[], removed=[], changed=[];
+  B.forEach((i,k)=>{ if(!A.has(k)) added.push(label(rec,rec.rows[i],i)); });
+  A.forEach((i,k)=>{ if(!B.has(k)) removed.push(label(old,old.rows[i],i)); });
+  const shared=rec.cols.map((c,j)=>[c,j,old.cols.indexOf(c)]).filter(x=>x[2]>=0&&!/\(autec\)$/i.test(x[0]));
+  A.forEach((i,k)=>{ if(!B.has(k)) return; const a=old.rows[i], b=rec.rows[B.get(k)];
+    shared.forEach(([c,j,oj])=>{ const x=String(a[oj]??'').trim(), y=String(b[j]??'').trim(); if(x!==y&&changed.length<2000) changed.push({key:label(rec,b,B.get(k)),field:c,from:x.slice(0,1000),to:y.slice(0,1000)}); }); });
+  return {at:rec.updatedAt,added:added.slice(0,1000),removed:removed.slice(0,1000),changed};
+}
+/** Substitui o conteúdo da planilha guardando o que mudou. */
+function shReplace(sh,rec){ rec.lastChange=shDiff(sh,rec); Object.assign(sh,rec); }
+function shCommit(){
+  const d=shDraft; if(!d) return;
+  const name=(document.getElementById('shName')?.value||d.name||'Planilha').trim().slice(0,120)||'Planilha';
+  const now=new Date().toISOString();
+  const rec=shBuildRec(d,name,now);
+  if(!rec){ showToast('Nenhuma linha com contrato. Confira as colunas escolhidas.','var(--amber)'); return; }
   DATA.sheets=DATA.sheets||{};
   let sh;
-  if(d.target){ const cur=shFind(d.target); if(!cur){closeModal(); return;} sh=cur.sh; Object.assign(sh,rec); }
+  if(d.target){ const cur=shFind(d.target); if(!cur){closeModal(); return;} sh=cur.sh; shReplace(sh,rec); }
   else{ sh={id:'sh_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),...rec,importedAt:now}; (DATA.sheets[d.fid]=DATA.sheets[d.fid]||[]).push(sh); }
   shDraft=null; saveData(); closeModal();
   S.view='planilhas'; S.folder=null; S.sheet=sh.id; renderNav(); renderBreadcrumb(); renderWorkspace();
