@@ -590,6 +590,7 @@ function openSheetRow(i){
         <div class="shd-h"><span>Valor mensal</span><strong>${v.v?brl(v.v):'—'}</strong><small>${v.aditivo?`Aditivo${v.desde?' desde '+fmtDate(v.desde):''} · antes ${brl(v.original)}`:'&nbsp;'}</small></div>
       </div>
       ${conf}
+      ${typeof agendaLinks==='function'&&t.fim&&st!=='encerrado'?agendaLinks({uid:`row-${sh.id}-${i}`,name:id?`${id} · ${shGet(sh,r,'objeto')||name}`:name,party:shGet(sh,r,'fornecedor'),space:`${shFolderName(fid)} · planilha ${sh.name}`,end:t.fim,value:v.v?brl(v.v):'',src:'Planilha de controle'}):''}
       ${secs}
       ${hidden.length?`<p class="shd-empty">Sem preenchimento na planilha: ${hidden.map(esc).join(', ')}.</p>`:''}
     </div>

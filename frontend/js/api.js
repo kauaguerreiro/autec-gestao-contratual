@@ -158,6 +158,13 @@
     async extract(docId, text) { return (await this.request('POST', '/documents/' + encodeURIComponent(docId) + '/extract', { body: text ? { text } : {} })).text; }
     async shortObject(text) { return (await this.request('POST', '/ai/object', { body: { text } })).text; }
     aiTest() { return this.request('POST', '/ai/test'); }
+
+    // avisos de vencimento
+    notifications() { return this.request('GET', '/notifications'); }
+    saveNotifications(p) { return this.request('PUT', '/notifications', { body: p }); }
+    testNotifications() { return this.request('POST', '/notifications/test'); }
+    rotateCalendar() { return this.request('POST', '/notifications/calendar'); }
+    disableCalendar() { return this.request('DELETE', '/notifications/calendar'); }
   }
 
   window.ApiError = ApiError;

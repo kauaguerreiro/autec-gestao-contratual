@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import type { Container } from '../container.js';
 import { AiController } from '../controllers/AiController.js';
 import { AuthController } from '../controllers/AuthController.js';
+import { NotificationController } from '../controllers/NotificationController.js';
 import { SpaceController } from '../controllers/SpaceController.js';
 import { UserController } from '../controllers/UserController.js';
 import { authenticate, requireRole } from '../middlewares/auth.js';
@@ -19,6 +20,8 @@ export function buildRoutes({ services, repos }: Container): Router {
   const userCtl = new UserController(repos.users, services.auth, services.spaces, services.audit);
   const spaceCtl = new SpaceController(services.spaces);
   const aiCtl = new AiController(services.ai, services.spaces, services.audit);
+  const noteCtl = new NotificationController(services.notifications);
+  const feedLimit = limit(new RateLimiter(60, 60_000));
 
   // limites de uso
   const general = limit(new RateLimiter(600, 60_000));
@@ -73,6 +76,14 @@ export function buildRoutes({ services, repos }: Container): Router {
   r.post('/documents/:docId/extract', auth, aiLimit, json('2mb'), h(aiCtl.extract));
   r.post('/ai/object', auth, aiLimit, json(), h(aiCtl.shortObject));
   r.post('/ai/test', auth, requireRole('admin'), h(aiCtl.test));
+
+  // avisos de vencimento
+  r.get('/notifications', auth, h(noteCtl.get));
+  r.put('/notifications', auth, json(), h(noteCtl.save));
+  r.post('/notifications/test', auth, authLimit, h(noteCtl.test));
+  r.post('/notifications/calendar', auth, h(noteCtl.rotateCalendar));
+  r.delete('/notifications/calendar', auth, h(noteCtl.disableCalendar));
+  r.get('/agenda/:token.ics', feedLimit, h(noteCtl.feed));
 
   // relatórios
   r.get('/reports/summary', auth, h(spaceCtl.summary));

@@ -53,6 +53,15 @@ export const env = {
   /** Endereço da API da Anthropic (troque só para testes ou proxy corporativo). */
   anthropicBaseUrl: str('ANTHROPIC_BASE_URL', 'https://api.anthropic.com').replace(/\/$/, ''),
 
+  /** Avisos por e-mail (opcional). Sem SMTP_HOST, o e-mail fica desligado e a agenda e o Teams/Slack seguem funcionando. */
+  smtpHost: str('SMTP_HOST'),
+  smtpPort: Number(str('SMTP_PORT', '587')),
+  smtpUser: str('SMTP_USER'),
+  smtpPass: str('SMTP_PASS'),
+  mailFrom: str('MAIL_FROM'),
+  /** Endereço público do Autec, usado nos links de agenda (ex.: https://autec.renapsi.org.br). Vazio = o endereço da requisição. */
+  publicUrl: str('PUBLIC_URL').replace(/\/$/, ''),
+
   /** Pasta do front-end servida pelo próprio back-end. */
   frontendDir: path.resolve(str('FRONTEND_DIR', '../frontend')),
 };

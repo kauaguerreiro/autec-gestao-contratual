@@ -22,6 +22,8 @@ const filesDir = path.join(tmp, 'files');
 let base = '';
 let server: ReturnType<ReturnType<typeof createApp>['listen']>;
 let signGoogle: (claims: Record<string, unknown>, aud?: string) => Promise<string>;
+/** E-mails "enviados" pelos avisos de vencimento (transporte falso). */
+const sentMail: any[] = [];
 
 /** Cliente com "pote de cookies", como um navegador. */
 class Client {
@@ -59,7 +61,7 @@ before(async () => {
   signGoogle = (claims, aud = env.googleClientId) =>
     new SignJWT(claims).setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer('https://accounts.google.com')
       .setAudience(aud).setIssuedAt().setExpirationTime('5m').sign(privateKey);
-  const container = buildContainer({ databaseFile: dbFile, storageDir: filesDir, encryptionKey: 'chave-de-teste-com-mais-de-32-caracteres!!' });
+  const container = buildContainer({ databaseFile: dbFile, storageDir: filesDir, encryptionKey: 'chave-de-teste-com-mais-de-32-caracteres!!', mailTransport: { sendMail: async (m: any) => { sentMail.push(m); return {}; } } as any });
   container.services.oauth = new OAuthService({ google: createLocalJWKSet({ keys: [jwk] }) });
   server = createApp(container).listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -277,6 +279,50 @@ describe('Autec API 2.0', () => {
     const audit = await admin.call('GET', '/audit');
     assert.ok(audit.json.entries.some((e: any) => e.action === 'user.transfer'));
     assert.ok(audit.json.entries.some((e: any) => e.action === 'file.view'));
+  });
+
+  it('avisos de vencimento: e-mail, webhook só do Teams/Slack e agenda com endereço secreto', async () => {
+    const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const br = (iso: string) => iso.split('-').reverse().join('/');
+    const mine = (await ana.call('GET', '/spaces')).json.spaces.find((s: any) => s.kind === 'personal');
+    const body = { rev: mine.rev, folders: [{ id: 'f_av', name: 'Avisos', children: [] }], alerts: {},
+      files: { root: [], f_av: [{ id: 'doc_av', name: 'Contrato Limpeza Predial', contractType: 'Principal', endDate: day(10), parties: ['Renapsi', 'Limpa Tudo Ltda'], cnpj: ['—', '11.222.333/0001-44'], value: 'R$ 900,00' }] },
+      sheets: { f_av: [{ id: 'sh_av', name: 'Controle', cols: ['Nº', 'Fornecedor', 'Fim', 'Status', 'CNPJ'], map: { numero: 0, fornecedor: 1, fim: 2, status: 3, cnpj: 4 },
+        rows: [['PJ7', 'Vigilância Forte', br(day(20)), 'Vigente', '99.888.777/0001-66'], ['PJ8', 'Encerrada SA', br(day(5)), 'Encerrado', ''], ['AL1', 'Limpa Tudo', br(day(10)), 'Vigente', '11.222.333/0001-44']] }] } };
+    assert.equal((await ana.call('PUT', `/spaces/${mine.id}`, body)).status, 200);
+
+    assert.equal((await ana.call('PUT', '/notifications', { webhook: 'https://evil.example.com/hook' })).status, 400, 'webhook fora do Teams/Slack é recusado');
+    assert.equal((await ana.call('PUT', '/notifications', { webhook: 'http://hooks.slack.com/x' })).status, 400, 'só https');
+    const saved = await ana.call('PUT', '/notifications', { email: true, days: 30, frequency: 'daily' });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.json.email, true);
+    assert.equal(saved.json.calendarUrl, null);
+
+    const t = await ana.call('POST', '/notifications/test');
+    assert.equal(t.status, 200);
+    assert.equal(t.json.email, true);
+    assert.equal(t.json.items, 2, 'contrato + linha da planilha; a encerrada e a repetida (mesmo CNPJ) ficam de fora');
+    const mail = sentMail.at(-1);
+    assert.equal(mail.to, 'ana@renapsi.org.br');
+    assert.match(mail.text, /Contrato Limpeza Predial/);
+    assert.match(mail.text, /Vigilância Forte/);
+    assert.doesNotMatch(mail.text, /Encerrada SA/);
+
+    const cal = await ana.call('POST', '/notifications/calendar');
+    assert.equal(cal.status, 201);
+    const url: string = cal.json.calendarUrl;
+    assert.match(url, /\/api\/agenda\/[A-Za-z0-9_-]{20,}\.ics$/);
+    const feed = await fetch(url);
+    assert.equal(feed.status, 200, 'a agenda abre sem login, só com o endereço secreto');
+    assert.match(feed.headers.get('content-type') ?? '', /text\/calendar/);
+    const ics = await feed.text();
+    assert.match(ics, /BEGIN:VCALENDAR/);
+    assert.match(ics, /SUMMARY:Vence: Contrato Limpeza Predial/);
+    assert.match(ics, /TRIGGER:-P30D/);
+    assert.equal((await fetch(base + '/agenda/token-invalido-de-teste-123456.ics')).status, 404);
+    await ana.call('POST', '/notifications/calendar');
+    assert.equal((await fetch(url)).status, 404, 'trocar o endereço desativa o antigo');
+    assert.equal((await outsider.call('GET', '/notifications')).status, 401);
   });
 
   it('LGPD: a pessoa exporta os próprios dados', async () => {

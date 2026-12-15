@@ -222,6 +222,7 @@ function openFileDrawer(f){
 
       ${confHtml}
       ${typeof shDrawerBlock==='function'?shDrawerBlock(f):''}
+      ${typeof agendaForFile==='function'?agendaForFile(f):''}
 
       ${f.hasBlob?`
       <div class="doc-preview" title="Passe o mouse e role para ler">

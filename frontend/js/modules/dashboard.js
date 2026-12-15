@@ -144,7 +144,7 @@ function dashParts(){
     </button>`).join('');
   const nAttn=attn.length+shAttn.length;
   const attnPanel=`<section class="db-panel">
-        <header class="db-panel-head"><h2>Precisa de atenção</h2>${nAttn>7?`<button class="db-link" onclick="goVencimentos()">Ver todos (${nAttn})</button>`:nAttn?`<button class="db-link" onclick="goVencimentos()">Abrir vencimentos</button>`:''}</header>
+        <header class="db-panel-head"><h2>Precisa de atenção</h2><span class="ex-spacer"></span><button class="db-link" onclick="openAvisos()">Avisos</button>${nAttn>7?`<button class="db-link" onclick="goVencimentos()">Ver todos (${nAttn})</button>`:nAttn?`<button class="db-link" onclick="goVencimentos()">Abrir vencimentos</button>`:''}</header>
         <div class="db-list">${attn.length?attnHtml.replace(/^<div class="db-empty">.*<\/div>$/,''):''}${shAttnHtml}${!nAttn?'<div class="db-empty">Nenhum contrato vencido ou vencendo.</div>':''}</div>
       </section>`;
   const unitsPanel=`<section class="db-panel">

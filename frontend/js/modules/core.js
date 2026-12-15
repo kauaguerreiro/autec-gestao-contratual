@@ -222,5 +222,5 @@ function pageHead(){
   else if(S.view==='search'){t='Resultados da busca'; sub='Contratos que correspondem ao termo pesquisado.';}
   else { const f=findFolder(S.folder); const p=(getFolderPath(S.folder)||[]).slice(0,-1).map(n=>n.name).join(' / ');
     t=f?f.name:''; sub=p?`Em ${p}`:'Espaço de trabalho'; }
-  return `<div class="page-head"><div><h1 class="page-title">${esc(t)}</h1><div class="page-sub">${esc(sub)}</div></div><div class="page-meta">${hoje}</div></div>`;
+  return `<div class="page-head"><div><h1 class="page-title">${esc(t)}</h1><div class="page-sub">${esc(sub)}</div></div>${S.view==='vencimentos'?`<button class="tb-btn tb-btn-primary" onclick="openAvisos()"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 6.5a4 4 0 018 0c0 3.5 1.5 4.5 1.5 4.5h-11S4 10 4 6.5zM6.5 13.5a1.6 1.6 0 003 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Avisos de vencimento</span></button>`:`<div class="page-meta">${hoje}</div>`}</div>`;
 }
