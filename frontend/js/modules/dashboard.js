@@ -17,7 +17,8 @@ function portfolio(){
 const brl=n=>n>0?n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}).replace(/\u00a0/g,' '):'—';
 const brlShort=n=>n>=1e6?'R$ '+(n/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mi':n>=1e4?'R$ '+(n/1e3).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':brl(n);
 
-function renderDashboard(el){
+/** Partes da visão da carteira, usadas pela Visão geral e pelo Painel de controle. */
+function dashParts(){
   const rows=portfolio();
   const by=g=>rows.filter(r=>r.g===g);
   const sum=a=>a.reduce((s,r)=>s+r.v,0);
@@ -109,12 +110,19 @@ function renderDashboard(el){
     </section>`;
   }
 
-  el.innerHTML=`
+  // pendências vindas das planilhas de controle
+  let shMiss=0, shDiff=0;
+  if(typeof shAll==='function') shAll().forEach(({sh,fid})=>{ const {links,issues}=shCheck(sh,fid); shMiss+=issues.filter(x=>x.kind==='missing').length; shDiff+=new Set(issues.filter(x=>x.kind==='diff').map(x=>x.row)).size; });
+  const todo2=[...todo];
+  if(shDiff) todo2.push(`${plural(shDiff,'linha da planilha tem','linhas da planilha têm')} dados diferentes do contrato`);
+  if(shMiss) todo2.push(`${plural(shMiss,'linha da planilha ainda não tem','linhas da planilha ainda não têm')} contrato no Autec`);
+  const todoTxt2=todo2.length?todo2.join('; ').replace(/^./,c=>c.toUpperCase())+'.':'Nenhuma pendência de prazo no momento.';
+  const hero=`
     <section class="db-hero">
       <div class="db-hero-text">
         <h1 class="db-hello">${hi}${first?', '+esc(first):''}</h1>
         <p class="db-summary">${summary}</p>
-        <p class="db-todo ${vencidos.length?'warn':''}">${todoTxt}</p>
+        <p class="db-todo ${vencidos.length?'warn':''}">${todoTxt2}</p>
       </div>
       <div class="db-health ${focus?'has-focus':''}" aria-label="Composição da carteira">
         <div class="db-health-bar">${total?SEG.filter(s=>s.n).map(s=>`<button class="db-bar-seg ${focus===s.g?'on':''}" style="flex:${s.n};--c:${s.col}" title="${s.lbl}: ${s.n}" onclick="dbFocus('${s.g}')" aria-label="${s.lbl}: ${s.n}"></button>`).join(''):'<span style="flex:1;background:var(--s5)"></span>'}</div>
@@ -123,24 +131,35 @@ function renderDashboard(el){
           <span class="db-seg-n">${s.n}</span>
           <span class="db-seg-sub">${s.sub}</span></button>`).join('')}</div>
       </div>
-    </section>
-    ${drillHtml}
-    ${onboardingHtml()}
-    <div class="db-grid">
-      <section class="db-panel">
-        <header class="db-panel-head"><h2>Precisa de atenção</h2>${attn.length>7?`<button class="db-link" onclick="goVencimentos()">Ver todos (${attn.length})</button>`:attn.length?`<button class="db-link" onclick="goVencimentos()">Abrir vencimentos</button>`:''}</header>
-        <div class="db-list">${attnHtml}</div>
-      </section>
-      <section class="db-panel">
+    </section>`;
+  // linhas das planilhas que vencem e ainda não têm o contrato no Autec
+  const shAttn=[];
+  if(typeof shAll==='function') shAll().forEach(({sh,fid})=>{ const {links}=shCheck(sh,fid); sh.rows.forEach((r,i)=>{ if(links[i]) return; const s=shRowStatus(sh,r,fid); if(s!=='vencido'&&s!=='vencendo') return;
+    shAttn.push({sh,fid,i,d:daysUntil(shDate(shGet(sh,r,'fim'))),late:s==='vencido',name:shGet(sh,r,'fornecedor')||shGet(sh,r,'objeto')||shGet(sh,r,'numero'),v:shValue(sh,r).v}); }); });
+  shAttn.sort((a,b)=>(a.late-b.late)||(a.late?b.d-a.d:a.d-b.d));
+  const shAttnHtml=shAttn.slice(0,Math.max(0,7-Math.min(attn.length,7))).map(x=>`<button class="db-row" onclick="shOpenRow('${x.sh.id}',${x.i})">
+      <span class="db-dot" style="background:${x.late?'var(--red)':'var(--amber)'}"></span>
+      <span class="db-row-main"><span class="db-row-name">${esc(x.name)}</span><span class="db-row-sub">Planilha ${esc(x.sh.name)} · sem contrato no Autec</span></span>
+      <span class="db-row-side"><span class="db-when ${x.late?'late':'soon'}">${daysLabel(x.d)}</span><span class="db-row-sub">${x.v?brl(x.v)+'/mês':''}</span></span>
+    </button>`).join('');
+  const nAttn=attn.length+shAttn.length;
+  const attnPanel=`<section class="db-panel">
+        <header class="db-panel-head"><h2>Precisa de atenção</h2>${nAttn>7?`<button class="db-link" onclick="goVencimentos()">Ver todos (${nAttn})</button>`:nAttn?`<button class="db-link" onclick="goVencimentos()">Abrir vencimentos</button>`:''}</header>
+        <div class="db-list">${attn.length?attnHtml.replace(/^<div class="db-empty">.*<\/div>$/,''):''}${shAttnHtml}${!nAttn?'<div class="db-empty">Nenhum contrato vencido ou vencendo.</div>':''}</div>
+      </section>`;
+  const unitsPanel=`<section class="db-panel">
         <header class="db-panel-head"><h2>Espaços de trabalho</h2><button class="db-link" onclick="goRelatorios()">Relatórios</button></header>
         <div class="db-list">${unitHtml}</div>
-      </section>
-    </div>
-
-    <section class="db-panel">
+      </section>`;
+  const recentPanel=`<section class="db-panel">
       <header class="db-panel-head"><h2>Atualizados recentemente</h2><button class="db-link" onclick="goFiles()">Todos os arquivos</button></header>
       <div class="db-list">${recentHtml||'<div class="db-empty">Carregue o primeiro contrato para começar.</div>'}</div>
     </section>`;
+  return {hero,drill:drillHtml,onboarding:onboardingHtml(),attnPanel,unitsPanel,recentPanel,attn,units};
+}
+function renderDashboard(el){
+  const P=dashParts();
+  el.innerHTML=`${P.hero}${P.drill}${P.onboarding}<div class="db-grid">${P.attnPanel}${P.unitsPanel}</div>${P.recentPanel}`;
 }
 
 /** Primeiros passos: aparece enquanto ainda não há contratos na plataforma. */

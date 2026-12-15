@@ -260,45 +260,86 @@ function shRowStatus(sh,row,fid){
   return d<=alertDaysFor(fid)?'vencendo':'ativo';
 }
 function shOverlap(a,b){ const A=new Set(a.split(' ').filter(w=>w.length>2)), B=new Set(b.split(' ').filter(w=>w.length>2)); if(!A.size) return 0; let n=0; A.forEach(w=>{if(B.has(w)) n++;}); return n/A.size; }
-function shMatch(sh,row,contracts){
-  const num=shNorm(shGet(sh,row,'numero')), cnpj=shDigits(shGet(sh,row,'cnpj')), forn=shNorm(shGet(sh,row,'fornecedor')), obj=shNorm(shGet(sh,row,'objeto'));
-  let best=null, bs=0;
-  contracts.forEach(f=>{
-    let s=0; const name=shNorm(`${f.name} ${f.object||''}`);
-    if(num.length>=2&&(` ${name} `.includes(` ${num} `)||shNorm(f.number)===num)) s+=5;
-    if(cnpj.length>=11&&(f.cnpj||[]).map(shDigits).includes(cnpj)) s+=4;
-    const parties=(f.parties||[]).map(shNorm).filter(p=>p.length>2);
-    if(forn.length>2&&parties.some(p=>p.includes(forn)||forn.includes(p))) s+=3;
-    if(obj&&shOverlap(obj,name)>=.5) s+=2;
-    if(s>bs){bs=s; best=f;}
-  });
-  return bs>=3?best:null;
+// ── ligação automática planilha ↔ contrato ──
+/** Nome sem sufixos jurídicos (LTDA, ME, EIRELI…) nem CPF/CNPJ embutido, para comparar fornecedores. */
+const shCleanName=t=>shNorm(t).replace(/\d[\d.\/-]{9,}\d/g,' ').replace(/[^a-z0-9 ]+/g,' ').replace(/\b(ltda|me|epp|eireli|mei|s ?a|cia|limitada|ss|filial|matriz)\b/g,' ').replace(/\s+/g,' ').trim();
+/** Palavras com números sem zeros à esquerda: "AL-01" e "al1" viram a mesma chave. */
+const shTok=t=>shNorm(t).replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean).map(w=>w.replace(/\d+/g,d=>String(+d)));
+function shSameName(a,b){
+  if(a.length<3||b.length<3) return false;
+  if(a.includes(b)||b.includes(a)) return true;
+  return Math.max(shOverlap(a,b),shOverlap(b,a))>=.6;
+}
+function shContractKey(f){
+  const text=`${f.name||''} ${f.object||''} ${f.objectFull||''}`, t=shTok(text);
+  return {f, grams:new Set([...t,...t.slice(1).map((w,i)=>t[i]+w)]), text:shNorm(text),
+    cnpj:(f.cnpj||[]).map(shDigits).filter(x=>x.length>=11), parties:(f.parties||[]).filter(p=>p&&p!=='—').map(shCleanName).filter(p=>p.length>2)};
+}
+function shScore(sh,row,k){
+  const num=shTok(shGet(sh,row,'numero')).join(''), cnpj=shDigits(shGet(sh,row,'cnpj')), forn=shCleanName(shGet(sh,row,'fornecedor')), obj=shNorm(shGet(sh,row,'objeto'));
+  let s=0;
+  if(num.length>=3&&/[a-z]/.test(num)||num.length>=4) if(k.grams.has(num)) s+=5;
+  if(cnpj.length>=11&&(k.cnpj.includes(cnpj)||k.text.replace(/\D/g,'').includes(cnpj))) s+=4;
+  if(forn&&k.parties.some(p=>shSameName(forn,p))) s+=3;
+  if(obj&&shOverlap(obj,k.text)>=.5) s+=2;
+  return s;
+}
+/** Liga cada linha ao contrato mais parecido, um para um: o par com mais pontos ganha primeiro. */
+function shLinks(sh,contracts){
+  const sig=sh.updatedAt+'|'+contracts.map(f=>f.id+(f.updatedAt||'')+(f.aiAt||'')+(f.manualAt||'')).join(',');
+  if(sh._links&&sh._linksSig===sig) return sh._links;
+  const keys=contracts.map(shContractKey), pairs=[];
+  sh.rows.forEach((row,i)=>keys.forEach((k,j)=>{ const sc=shScore(sh,row,k); if(sc>=3) pairs.push([sc,i,j]); }));
+  pairs.sort((x,y)=>y[0]-x[0]||x[1]-y[1]);
+  const links=new Array(sh.rows.length).fill(null), takenR=new Set(), takenC=new Set();
+  pairs.forEach(([sc,i,j])=>{ if(takenR.has(i)||takenC.has(j)) return; links[i]=contracts[j]; takenR.add(i); takenC.add(j); });
+  Object.defineProperty(sh,'_links',{value:links,writable:true,configurable:true,enumerable:false});
+  Object.defineProperty(sh,'_linksSig',{value:sig,writable:true,configurable:true,enumerable:false});
+  return links;
 }
 /** Confere cada linha com os contratos do espaço. Devolve vínculos e divergências. */
 function shCheck(sh,fid){
   const contracts=getAllDescendantFiles(fid).filter(f=>!f.contractType||f.contractType==='Principal');
+  const matched=shLinks(sh,contracts);
   const links=[], issues=[], used=new Set();
   sh.rows.forEach((row,i)=>{
-    const f=shMatch(sh,row,contracts); links[i]=f?f.id:null;
+    const f=matched[i]; links[i]=f?f.id:null;
     if(!f&&shRowStatus(sh,row,fid)==='encerrado') return;
     if(!f){ issues.push({row:i,field:'Contrato',sheet:shGet(sh,row,'objeto')||shGet(sh,row,'numero')||shGet(sh,row,'fornecedor')||`Linha ${shLine(sh,i)}`,contract:'Nenhum contrato correspondente no espaço',kind:'missing'}); return; }
     used.add(f.id);
     const T={'Valor mensal':'valor','Início da vigência':'inicio','Término da vigência':'fim','CNPJ':'cnpj','Fornecedor':'fornecedor'};
     const add=(field,a,b)=>issues.push({row:i,field:sh.cols[sh.map[T[field]]]||field,sheet:a,contract:b,fileId:f.id,kind:'diff'});
-    const v=shMoney(shGet(sh,row,'valor')), cv=parseVal(f.value);
-    if(v>0&&cv>0&&Math.abs(v-cv)>Math.max(1,cv*.005)) add('Valor mensal',brl(v),brl(cv));
+    const sv=shValue(sh,row), cv=parseVal(f.value), near=(x,y)=>Math.abs(x-y)<=Math.max(1,y*.005);
+    if(sv.v>0&&cv>0&&!near(sv.v,cv)&&!(sv.aditivo&&near(sv.original,cv))) add('Valor mensal',brl(sv.v),brl(cv));
     const ini=shDate(shGet(sh,row,'inicio'));
     if(ini&&f.startDate&&f.startDate!=='—'&&ini!==f.startDate) add('Início da vigência',fmtDate(ini),fmtDate(f.startDate));
     const fim=shDate(shGet(sh,row,'fim')), cf=effEnd(f);
     if(fim&&cf&&cf!=='—'&&fim!==cf) add('Término da vigência',fmtDate(fim),fmtDate(cf));
     const cnpj=shDigits(shGet(sh,row,'cnpj')), cc=(f.cnpj||[]).map(shDigits).filter(x=>x.length>=11);
     if(cnpj.length>=11&&cc.length&&!cc.includes(cnpj)) add('CNPJ',shGet(sh,row,'cnpj'),(f.cnpj||[]).filter(x=>shDigits(x).length>=11).join(' · '));
-    const forn=shNorm(shGet(sh,row,'fornecedor')), parties=(f.parties||[]).filter(p=>p&&p!=='—');
-    if(forn.length>2&&parties.length&&!parties.map(shNorm).some(p=>p.includes(forn)||forn.includes(p))) add('Fornecedor',shGet(sh,row,'fornecedor'),parties.join(' · '));
+    const forn=shCleanName(shGet(sh,row,'fornecedor')), parties=(f.parties||[]).filter(p=>p&&p!=='—');
+    if(forn.length>2&&parties.length&&!parties.map(shCleanName).some(p=>shSameName(forn,p))) add('Fornecedor',shGet(sh,row,'fornecedor'),parties.join(' · '));
   });
   contracts.filter(f=>!used.has(f.id)).forEach(f=>issues.push({row:null,field:'Planilha',sheet:'Não consta na planilha',contract:f.name,fileId:f.id,kind:'extra'}));
   return {links,issues};
 }
+/** No detalhe do contrato: o que a planilha de controle diz sobre ele. */
+function shDrawerBlock(f){
+  const out=[];
+  shAll().forEach(({sh,fid})=>{
+    if(!getAllDescendantFiles(fid).some(x=>x.id===f.id)) return;
+    const {links,issues}=shCheck(sh,fid), i=links.indexOf(f.id); if(i<0) return;
+    const d=issues.filter(x=>x.row===i&&x.kind==='diff');
+    out.push(`<div class="shdr ${d.length?'diff':'ok'}">
+      <div class="shdr-h"><span>${d.length?`${d.length} diferença${d.length===1?'':'s'} com a planilha`:'Confere com a planilha'}</span><button onclick="shOpenRow('${sh.id}',${i})">Ver na planilha ${esc(sh.name)}</button></div>
+      ${d.length?`<div class="shd-cmp shd-cmp-h"><span></span><span>Planilha</span><span>Contrato</span></div>${d.map(x=>`<div class="shd-cmp"><span>${esc(x.field)}</span><span>${esc(x.sheet)}</span><span>${esc(x.contract)}</span></div>`).join('')}`:''}
+    </div>`);
+  });
+  return out.join('');
+}
+function shOpenRow(id,i){ closeDrawer(); openSheet(id); setTimeout(()=>openSheetRow(i),0); }
+/** Linha ligada a um contrato abre o contrato; sem contrato, abre a ficha da planilha. */
+function shGo(i){ const cur=shFind(S.sheet); const l=cur&&shCheck(cur.sh,cur.fid).links[i]; if(l) selectFile(l); else openSheetRow(i); }
 
 // ── telas ──
 function goPlanilhas(){ S.sheet=null; goView('planilhas'); }
@@ -309,26 +350,22 @@ function renderPlanilhas(el){
   S.sheet=null;
   const list=shAll().sort((a,b)=>(b.sh.updatedAt||'').localeCompare(a.sh.updatedAt||''));
   const can=shFolderOptions().length>0;
-  const head=`<div class="page-head"><div><h1 class="page-title">Painel de controle</h1><div class="page-sub">Importe sua planilha de controle, ligue a um espaço e confira com os contratos.</div></div>
-    ${list.length&&can?`<button class="tb-btn tb-btn-primary" onclick="openSheetImport()">${IC.upload}<span>Importar planilha</span></button>`:''}</div>`;
-  if(!list.length){
-    el.innerHTML=head+`<div class="empty">
-      <div class="empty-icon"><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="2.5" y="3" width="15" height="14" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 7.5h15M2.5 12h15M8 3v14" stroke="currentColor" stroke-width="1.4"/></svg></div>
-      <div class="empty-title">Nenhuma planilha importada</div>
-      <div class="empty-sub">${can?'Importe a planilha de controle da empresa (Excel ou CSV). O Autec monta o painel e confere cada linha com os contratos do espaço.':'Crie um espaço primeiro. A planilha fica ligada a ele.'}</div>
-      ${can?`<button class="btn-save" style="flex:none;margin-top:6px" onclick="openSheetImport()">Importar planilha</button>`:`<button class="btn-save" style="flex:none;margin-top:6px" onclick="openNewFolderModal()">Criar espaço</button>`}
-    </div>`;
-    return;
-  }
-  el.innerHTML=head+`<div class="sh-list">
-    <div class="sh-lrow sh-lhead"><span>Planilha</span><span>Espaço</span><span class="num">Linhas</span><span class="num">Divergências</span><span class="num">Atualizada em</span></div>
-    ${list.map(({fid,sh})=>{ const n=shCheck(sh,fid).issues.length; return `<button class="sh-lrow" onclick="openSheet('${sh.id}')">
-      <span class="sh-lname">${SH_ICON}<span>${esc(sh.name)}</span></span>
-      <span class="sh-lspace">${esc(shFolderName(fid))}</span>
-      <span class="num">${sh.rows.length}</span>
-      <span class="num">${n?`<span class="badge badge-expiring">${n}</span>`:'<span class="sh-ok">Nenhuma</span>'}</span>
-      <span class="num sh-muted">${shWhen(sh.updatedAt)}</span></button>`; }).join('')}
-  </div>`;
+  const P=dashParts();
+  const sheetsPanel=`<section class="db-panel sh-home">
+      <header class="db-panel-head"><div><h2>Planilhas de controle</h2><p class="sh-muted">Cada planilha fica ligada a um espaço e é conferida com os contratos dele.</p></div>
+        ${can?`<button class="db-link" onclick="openSheetImport()">Importar planilha</button>`:''}</header>
+      ${list.length?`<div class="sh-list sh-list-in">
+        <div class="sh-lrow sh-lhead"><span>Planilha</span><span>Espaço</span><span class="num">Contratos</span><span class="num">Pendências</span><span class="num">Atualizada em</span></div>
+        ${list.map(({fid,sh})=>{ const n=shCheck(sh,fid).issues.filter(x=>x.kind!=='extra').length; return `<button class="sh-lrow" onclick="openSheet('${sh.id}')">
+          <span class="sh-lname">${SH_ICON}<span>${esc(sh.name)}</span></span>
+          <span class="sh-lspace">${esc(shFolderName(fid))}</span>
+          <span class="num">${sh.rows.length}</span>
+          <span class="num">${n?`<span class="badge badge-expiring">${n}</span>`:'<span class="sh-ok">Nenhuma</span>'}</span>
+          <span class="num sh-muted">${shWhen(sh.updatedAt)}</span></button>`; }).join('')}
+      </div>`:`<div class="db-empty sh-home-empty">${can?'Importe a planilha de controle da empresa (Excel ou CSV). O Autec monta o painel e confere cada linha com os contratos do espaço.':'Crie um espaço primeiro. A planilha fica ligada a ele.'}
+        ${can?`<button class="btn-save" onclick="openSheetImport()">Importar planilha</button>`:`<button class="btn-save" onclick="openNewFolderModal()">Criar espaço</button>`}</div>`}
+    </section>`;
+  el.innerHTML=`${P.hero}${P.drill}${P.onboarding}${sheetsPanel}<div class="db-grid">${P.attnPanel}${P.unitsPanel}</div>${P.recentPanel}`;
 }
 const SH_ICON='<svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="1.5" fill="#fff" stroke="#9AADC6"/><path d="M2.5 7.5h15M2.5 12h15M8 3v14" stroke="#9AADC6"/></svg>';
 
@@ -451,7 +488,7 @@ function renderSheetPanel(el,sh,fid){
     const flag=c==='diff'?`<span class="ctc-flag diff" title="A planilha e o contrato no Autec não batem">${rowIssues[i].filter(x=>x.kind==='diff').length} diferença${rowIssues[i].filter(x=>x.kind==='diff').length===1?'':'s'}</span>`
       :c==='linked'?`<span class="ctc-flag ok" title="Contrato encontrado no Autec e os dados batem">No Autec</span>`
       :c==='missing'?`<span class="ctc-flag miss" title="O contrato ainda não foi enviado a este espaço">Sem contrato no Autec</span>`:'';
-    return `<button class="ctc st-${st}" onclick="openSheetRow(${i})">
+    return `<button class="ctc st-${st}" onclick="shGo(${i})" title="${c==='linked'||c==='diff'?'Abrir o contrato':'Ver a ficha da planilha'}">
       <span class="ctc-top">${id?`<span class="ctc-id">${esc(id)}</span>`:''}<span class="badge ${SH_STATUS_BADGE[st]}"><span class="badge-dot"></span>${SH_STATUS_LBL[st]}</span></span>
       <span class="ctc-name">${esc(name(i))}</span>
       <span class="ctc-obj">${esc(shGet(sh,r,'objeto')&&shGet(sh,r,'objeto')!==name(i)?shGet(sh,r,'objeto'):'')}</span>
@@ -464,7 +501,7 @@ function renderSheetPanel(el,sh,fid){
   const main=SH_SHOW.filter(f=>f.k!=='status'&&sh.map[f.k]>=0).map(f=>({i:sh.map[f.k],lbl:sh.cols[sh.map[f.k]]}));
   const table=()=>`<div class="sh-table-wrap"><table class="sh-table">
       <thead><tr><th title="Calculada pelo Autec a partir das datas">Situação (Autec)</th>${sh.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead>
-      <tbody>${show.slice(0,limit).map(i=>`<tr onclick="openSheetRow(${i})"><td><span class="badge ${SH_STATUS_BADGE[sts[i]]}"><span class="badge-dot"></span>${SH_STATUS_LBL[sts[i]]}</span></td>${sh.rows[i].map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${show.slice(0,limit).map(i=>`<tr onclick="shGo(${i})"><td><span class="badge ${SH_STATUS_BADGE[sts[i]]}"><span class="badge-dot"></span>${SH_STATUS_LBL[sts[i]]}</span></td>${sh.rows[i].map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>`;
   const confChip=(k,l,n)=>`<button class="sh-chip conf-${k} ${conf===k?'on':''}" onclick="shSet('shConf',${conf===k?'null':`'${k}'`})">${l} <span>${n}</span></button>`;
 

@@ -1430,3 +1430,17 @@ button.sh-lrow:hover{background:var(--s3)}
 }
 .ctc-val{overflow:visible;flex:1 0 auto}
 @media (max-width:900px){.ctc-foot{flex-wrap:wrap;row-gap:6px}.ctc-name,.ctc-obj{min-height:0}.ctc-obj:empty{display:none}}
+/* conferência com a planilha no detalhe do contrato */
+.shdr{margin:0 0 16px;padding:10px 12px;border-radius:10px;font-size:12.5px}
+.shdr.ok{background:#EAF4EE;color:var(--d-ok)}
+.shdr.diff{background:#FBF4E8;color:#7A561C}
+.shdr-h{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+.shdr-h button{font-size:12px;font-weight:500;color:inherit;text-decoration:underline;text-underline-offset:2px;text-align:right}
+.shdr .shd-cmp{font-size:12px}
+/* Painel de controle · tela inicial */
+.sh-home{margin-bottom:16px}
+.sh-home .db-panel-head p{margin:2px 0 0;font-size:12.5px}
+.sh-list-in{border:none;border-radius:0;box-shadow:none;margin:0}
+.sh-home-empty{display:flex;flex-direction:column;align-items:flex-start;gap:12px;line-height:1.5}
+.sh-home-empty .btn-save{flex:none}
+.sh-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}

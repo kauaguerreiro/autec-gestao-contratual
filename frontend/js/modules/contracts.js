@@ -221,6 +221,7 @@ function openFileDrawer(f){
       </div>
 
       ${confHtml}
+      ${typeof shDrawerBlock==='function'?shDrawerBlock(f):''}
 
       ${f.hasBlob?`
       <div class="doc-preview" title="Passe o mouse e role para ler">
