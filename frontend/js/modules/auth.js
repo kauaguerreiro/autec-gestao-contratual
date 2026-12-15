@@ -679,7 +679,7 @@ function playWelcome(user){
 // ── LOGOUT ──
 function logout(){
   if(API.online){ API.logout(); clearData(); } else useLocalUser(null);
-  clearSession(); closeModal(); closeDrawer(); clearSearch(); if(S.view==='search') S.view='dashboard';
+  clearSession(); closeModal(); closeDrawer(); clearSearch(); if(S.view==='search') S.view='planilhas';
   const app=document.getElementById('appRoot');
   app.style.transition='opacity .25s'; app.style.opacity='0';
   setTimeout(()=>{

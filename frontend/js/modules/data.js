@@ -62,7 +62,7 @@ function useLocalUser(uid){
   loadData(); relinkAll();
   allFilesList().forEach(f=>{ if(f.processing==='processing'){ if(f.hasBlob&&aiAvailable()) setTimeout(()=>enqueueAI(f.id),800); else f.processing=f.hasBlob?'pending':'done'; } });
   if(localUserId&&aiAvailable()) setTimeout(refineObjects,2000);
-  S.view='dashboard'; S.folder=null; S.file=null;
+  S.view='planilhas'; S.folder=null; S.file=null;
   refreshAll();
 }
 /** Modo local: apaga os contratos e arquivos de uma conta neste navegador. */
@@ -82,7 +82,7 @@ function applyWorkspace(res){
   relinkAll();
   allFilesList().forEach(f=>{ if(f.processing==='processing'&&f.hasBlob&&canEditFile(f.id)) setTimeout(()=>enqueueAI(f.id),800); });
   if(API.ai) setTimeout(refineObjects,2000);
-  if(S.view==='folder'&&!findFolder(S.folder)){S.view='dashboard'; S.folder=null;}
+  if(S.view==='folder'&&!findFolder(S.folder)){S.view='planilhas'; S.folder=null;}
   refreshAll();
 }
 window.applyWorkspace=applyWorkspace;

@@ -5,7 +5,7 @@ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 
 function paletteItems(){
   const nav=[
-    {k:'Ir para',t:'Visão geral',run:()=>goHome(),ic:'grid'},
+    {k:'Ir para',t:'Painel de controle',run:()=>goPlanilhas(),ic:'grid'},
     {k:'Ir para',t:'Todos os arquivos',run:()=>goFiles(),ic:'folder'},
     {k:'Ir para',t:'Vencimentos',run:()=>goVencimentos(),ic:'clock'},
     {k:'Ir para',t:'Relatórios',run:()=>goRelatorios(),ic:'chart'},

@@ -355,7 +355,7 @@ function filterNav(q){
   if(!term){
     const was=S.view==='search';
     S.search='';
-    if(was) S.view=S.prevView||'dashboard';
+    if(was) S.view=S.prevView||'planilhas';
     refreshAll(); return;
   }
   if(S.view!=='search') S.prevView=S.view;
@@ -466,7 +466,7 @@ function doDeleteFolder(id){
   const currentInside=S.folder&&(getFolderPath(S.folder)||[]).some(n=>n.id===id);
   deleteAllFilesInFolder(id);
   removeFolderFromTree(id, DATA.folders);
-  if(currentInside){ S.folder=null; S.file=null; if(S.view==='folder') S.view='dashboard'; }
+  if(currentInside){ S.folder=null; S.file=null; if(S.view==='folder') S.view='planilhas'; }
   S.expandedFolders.delete(id);
   saveData(); closeModal(); closeDrawer();
   refreshAll();

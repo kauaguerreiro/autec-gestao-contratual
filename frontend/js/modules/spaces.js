@@ -188,7 +188,7 @@ function confirmLeaveSpace(spaceId){
     <div class="modal-actions"><button class="btn-danger" onclick="doLeaveSpace(${spaceId})">Sair do espaço</button><button class="btn-ghost" onclick="closeModal()">Cancelar</button></div></div>`);
 }
 async function doLeaveSpace(spaceId){
-  try{ await API.removeMember(spaceId,getSession()?.id); closeModal(); closeDrawer(); S.view='dashboard'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Você saiu do espaço','var(--green)'); }
+  try{ await API.removeMember(spaceId,getSession()?.id); closeModal(); closeDrawer(); S.view='planilhas'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Você saiu do espaço','var(--green)'); }
   catch(e){ showToast(e.message,'var(--red)'); }
 }
 function confirmDeleteSpace(spaceId){
@@ -198,7 +198,7 @@ function confirmDeleteSpace(spaceId){
     <div class="modal-actions"><button class="btn-danger" onclick="doDeleteSpace(${spaceId})">Excluir</button><button class="btn-ghost" onclick="closeModal()">Cancelar</button></div></div>`);
 }
 async function doDeleteSpace(spaceId){
-  try{ await API.deleteSpace(spaceId); closeModal(); closeDrawer(); S.view='dashboard'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Espaço excluído','var(--red)'); }
+  try{ await API.deleteSpace(spaceId); closeModal(); closeDrawer(); S.view='planilhas'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Espaço excluído','var(--red)'); }
   catch(e){ showToast(e.message,'var(--red)'); }
 }
 async function renameSharedRoot(fid,name){

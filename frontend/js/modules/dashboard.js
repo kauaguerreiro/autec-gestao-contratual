@@ -1,5 +1,5 @@
-/* Autec — Tela Visão geral */
-// ── CARTEIRA (base comum para visão geral) ──
+/* Autec — Resumo da carteira (usado na tela inicial do Painel de controle) */
+// ── CARTEIRA (base comum do resumo) ──
 function portfolio(){
   const all=allFilesList();
   const contracts=all.filter(f=>f.contractType==='Principal'||(f.contractType==='Aditivo'&&!(f.parentId&&findFile(f.parentId))));
@@ -17,7 +17,7 @@ function portfolio(){
 const brl=n=>n>0?n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}).replace(/\u00a0/g,' '):'—';
 const brlShort=n=>n>=1e6?'R$ '+(n/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mi':n>=1e4?'R$ '+(n/1e3).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':brl(n);
 
-/** Partes da visão da carteira, usadas pela Visão geral e pelo Painel de controle. */
+/** Partes do resumo da carteira, montadas na tela inicial do Painel de controle. */
 function dashParts(){
   const rows=portfolio();
   const by=g=>rows.filter(r=>r.g===g);
@@ -156,10 +156,6 @@ function dashParts(){
       <div class="db-list">${recentHtml||'<div class="db-empty">Carregue o primeiro contrato para começar.</div>'}</div>
     </section>`;
   return {hero,drill:drillHtml,onboarding:onboardingHtml(),attnPanel,unitsPanel,recentPanel,attn,units};
-}
-function renderDashboard(el){
-  const P=dashParts();
-  el.innerHTML=`${P.hero}${P.drill}${P.onboarding}<div class="db-grid">${P.attnPanel}${P.unitsPanel}</div>${P.recentPanel}`;
 }
 
 /** Primeiros passos: aparece enquanto ainda não há contratos na plataforma. */

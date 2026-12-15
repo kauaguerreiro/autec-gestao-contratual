@@ -4,8 +4,8 @@ const S = {
   folder: null,
   file: null,
   sort: 'nome',
-  view: 'dashboard',
-  prevView: 'dashboard',
+  view: 'planilhas',
+  prevView: 'planilhas',
   search: '',
   expandedFolders: new Set(),
   drawerMode: null,
@@ -146,9 +146,9 @@ function renderNav(){
   updateNavActive();
 }
 function updateNavActive(){
-  const map={dashboard:'navDash',vencimentos:'navVenc',relatorios:'navRel',planilhas:'navPlan',files:'navFiles',folder:'navFiles'};
+  const map={vencimentos:'navVenc',relatorios:'navRel',planilhas:'navPlan',files:'navFiles',folder:'navFiles'};
   document.body.classList.toggle('explorer',S.view==='files'||S.view==='folder');
-  ['navDash','navVenc','navRel','navPlan','navFiles'].forEach(id=>document.getElementById(id)?.classList.toggle('active',map[S.view]===id));
+  ['navVenc','navRel','navPlan','navFiles'].forEach(id=>document.getElementById(id)?.classList.toggle('active',map[S.view]===id));
 }
 
 // ── FOLDER NAVIGATION ──
@@ -160,7 +160,7 @@ function selectFolder(id){
   closeNav();
   if(id&&id===S.folder&&S.view==='folder') return;
   clearSearch(); if(S.sel) S.sel.clear();
-  S.view=id?'folder':'dashboard';
+  S.view=id?'folder':'planilhas'; if(!id) S.sheet=null;
   S.folder=id; S.file=null; S.bannerDismissed=false;
   if(id){ S.expandedFolders.add(id); rememberFolder(id); }
   renderNav(); renderBreadcrumb(); renderWorkspace(); closeDrawer();
@@ -168,7 +168,7 @@ function selectFolder(id){
 function toggleNav(){document.body.classList.toggle('nav-open');}
 function closeNav(){document.body.classList.remove('nav-open');}
 function goView(v){closeNav(); clearSearch(); if(S.sel) S.sel.clear(); S.view=v; S.folder=null; S.file=null; S.bannerDismissed=false; renderNav(); renderBreadcrumb(); renderWorkspace(); closeDrawer();}
-function goHome(){goView('dashboard');}
+function goHome(){goPlanilhas();}
 function goVencimentos(){goView('vencimentos');}
 function goRelatorios(){goView('relatorios');}
 function refreshAll(){renderNav(); renderBreadcrumb(); renderWorkspace(); updateExpiringCount();}
@@ -182,12 +182,12 @@ function updateExpiringCount(){
 function renderBreadcrumb(){
   const nb=document.querySelector('#tbNewFolder span'); if(nb) nb.textContent=newFolderLabel();
   const el=document.getElementById('breadcrumb');
-  const titles={dashboard:'Visão geral',vencimentos:'Vencimentos',relatorios:'Relatórios',planilhas:'Painel de controle',search:'Resultados da busca',files:'Todos os arquivos'};
+  const titles={vencimentos:'Vencimentos',relatorios:'Relatórios',planilhas:'Painel de controle',search:'Resultados da busca',files:'Todos os arquivos'};
   const cs=S.view==='planilhas'&&S.sheet&&typeof shFind==='function'&&shFind(S.sheet);
   if(cs){el.innerHTML=`<span class="bc-item" onclick="goHome()">Início</span><span class="bc-sep">›</span><span class="bc-item" onclick="goPlanilhas()">Painel de controle</span><span class="bc-sep">›</span><span class="bc-item last">${esc(cs.sh.name)}</span>`; return;}
   if(S.view==='files'||S.view==='folder'){el.innerHTML=`<span class="bc-item last">Arquivos</span>`; return;}
   if(S.view!=='folder'||!S.folder){
-    el.innerHTML=S.view==='dashboard'?`<span class="bc-item last">Visão geral</span>`:`<span class="bc-item" onclick="goHome()">Início</span><span class="bc-sep">›</span><span class="bc-item last">${titles[S.view]||''}</span>`;
+    el.innerHTML=S.view==='planilhas'?`<span class="bc-item last">Painel de controle</span>`:`<span class="bc-item" onclick="goHome()">Início</span><span class="bc-sep">›</span><span class="bc-item last">${titles[S.view]||''}</span>`;
     return;
   }
   const path=getFolderPath(S.folder)||[];
@@ -209,15 +209,14 @@ function renderWorkspace(){
   else if(S.view==='relatorios') renderRelatorios(el);
   else if(S.view==='planilhas') renderPlanilhas(el);
   else if(S.view==='files'||(S.view==='folder'&&S.folder&&findFolder(S.folder))){ renderExplorer(el); el.insertAdjacentHTML('afterbegin',explorerHead()); return; }
-  else {S.view='dashboard'; S.folder=null; renderDashboard(el);}
-  if(S.view!=='dashboard'&&S.view!=='relatorios'&&S.view!=='planilhas') el.insertAdjacentHTML('afterbegin',pageHead());
+  else {S.view='planilhas'; S.folder=null; S.sheet=null; renderPlanilhas(el);}
+  if(S.view!=='relatorios'&&S.view!=='planilhas') el.insertAdjacentHTML('afterbegin',pageHead());
 }
 
 function pageHead(){
   const hoje=new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'});
   let t='',sub='';
-  if(S.view==='dashboard'){t='Visão geral'; sub='Resumo dos contratos.';}
-  else if(S.view==='vencimentos'){t='Vencimentos'; sub='Prazos e alertas de vencimento.';}
+  if(S.view==='vencimentos'){t='Vencimentos'; sub='Prazos e alertas de vencimento.';}
   else if(S.view==='relatorios'){t='Relatórios'; sub='Carteira por unidade, região e fornecedor: contratos ativos, vencidos e encerrados.';}
   else if(S.view==='search'){t='Resultados da busca'; sub='Contratos que correspondem ao termo pesquisado.';}
   else { const f=findFolder(S.folder); const p=(getFolderPath(S.folder)||[]).slice(0,-1).map(n=>n.name).join(' / ');
