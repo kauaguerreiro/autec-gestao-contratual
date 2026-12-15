@@ -17,6 +17,8 @@ function avisoItems(){
       out.push({uid:`row-${sh.id}-${i}`,name:n?`${n} · ${nm}`:(nm||'Contrato da planilha'),party:shGet(sh,row,'fornecedor'),space:`${shFolderName(fid)} · planilha ${sh.name}`,end,value:shValue(sh,row).v?brl(shValue(sh,row).v):'',src:'Planilha de controle'});
     });
   });
+  // prazos de aviso prévio, reajustes e documentos do fornecedor
+  if(typeof gestaoActions==='function') gestaoActions(730).forEach(x=>out.push({uid:`${x.kind}-${x.date}-${shNorm(x.title).slice(0,60).replace(/ /g,'-')}`,name:x.title.replace(/^Avisar até [^:]*: /,'Prazo de aviso prévio: '),party:'',space:x.sub,end:x.date,value:'',src:G_KIND[x.kind]}));
   return out.sort((a,b)=>a.end.localeCompare(b.end));
 }
 
@@ -29,7 +31,7 @@ function avisoICS(items,days){
   const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Autec//Vencimentos//PT-BR','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Autec · Vencimentos de contratos'];
   items.forEach(it=>L.push('BEGIN:VEVENT',`UID:${it.uid}@autec`,`DTSTAMP:${stamp}`,`DTSTART;VALUE=DATE:${ymd(it.end)}`,`DTEND;VALUE=DATE:${ymd(nextDay(it.end))}`,
-    `SUMMARY:${icsEsc('Vence: '+it.name)}`,`DESCRIPTION:${icsEsc(avisoDesc(it))}`,'TRANSP:TRANSPARENT',
+    `SUMMARY:${icsEsc((/^(Prazo de aviso|Reajuste|CND|CRF|CNDT|Seguro|Garantia|Alvará|Outro)/.test(it.name)?'':'Vence: ')+it.name)}`,`DESCRIPTION:${icsEsc(avisoDesc(it))}`,'TRANSP:TRANSPARENT',
     'BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsEsc(`Vence em ${days} dias: ${it.name}`)}`,`TRIGGER:-P${days}D`,'END:VALARM',
     'BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsEsc('Vence em 7 dias: '+it.name)}`,'TRIGGER:-P7D','END:VALARM','END:VEVENT'));
   L.push('END:VCALENDAR');

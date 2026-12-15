@@ -10,6 +10,7 @@ import { AiService } from './services/AiService.js';
 import { AuditService } from './services/AuditService.js';
 import { AuthService } from './services/AuthService.js';
 import { FileStorageService } from './services/FileStorageService.js';
+import { IndexService } from './services/IndexService.js';
 import { NotificationService } from './services/NotificationService.js';
 import { OAuthService } from './services/OAuthService.js';
 import { SpaceService } from './services/SpaceService.js';
@@ -42,6 +43,7 @@ export function buildContainer(opts: { databaseFile?: string; storageDir?: strin
     auth: new AuthService(repos.users, repos.orgs, audit),
     ai: new AiService(),
     oauth: new OAuthService(),
+    indices: new IndexService(),
     notifications: new NotificationService(db, repos.users, spaces, cipher, audit, opts.mailTransport),
   };
   migrateLegacy(db, { spaces: repos.spaces, users: repos.users, files, spaceService: spaces });

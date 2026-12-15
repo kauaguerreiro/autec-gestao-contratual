@@ -10,7 +10,7 @@ import { FileStorageService } from './FileStorageService.js';
 type Need = 'read' | 'edit' | 'owner';
 const RANK: Record<SpaceRole, number> = { viewer: 1, editor: 2, owner: 3 };
 const NEED: Record<Need, number> = { read: 1, edit: 2, owner: 3 };
-const EMPTY: SpaceData = { folders: [], files: { root: [] }, alerts: {}, sheets: {} };
+const EMPTY: SpaceData = { folders: [], files: { root: [] }, alerts: {}, sheets: {}, vendors: {} };
 
 export interface SpaceView {
   id: number;
@@ -83,7 +83,9 @@ export class SpaceService {
     // planilhas de pastas que não existem mais são descartadas
     const sheets: NonNullable<SpaceData['sheets']> = {};
     for (const [k, list] of Object.entries(input.sheets ?? {})) if ((k === 'root' || fIds.has(k)) && list?.length) sheets[k] = list;
-    const data: SpaceData = { folders: input.folders, files, alerts, sheets };
+    const vendors: NonNullable<SpaceData['vendors']> = {};
+    for (const [k, v] of Object.entries(input.vendors ?? {})) if ((k === 'root' || fIds.has(k)) && v && Object.keys(v).length) vendors[k] = v;
+    const data: SpaceData = { folders: input.folders, files, alerts, sheets, vendors };
 
     const prevIds = documentIds(this.decode(space).files);
     const removed = prevIds.filter((id) => !newIds.includes(id) && this.spaces.spaceOfDocument(id) === spaceId);
@@ -115,15 +117,19 @@ export class SpaceService {
     const alerts: Record<string, number> = {};
     const sheets: NonNullable<SpaceData['sheets']> = {};
     const srcSheets = src.sheets ?? {};
+    const vendors: NonNullable<SpaceData['vendors']> = {};
+    const srcVendors = src.vendors ?? {};
     for (const id of ids) {
       if (id !== node.id && src.files[id]) files[id] = src.files[id]!;
       delete src.files[id];
       if (src.alerts[id] !== undefined) { alerts[id === node.id ? 'root' : id] = src.alerts[id]!; delete src.alerts[id]; }
       if (srcSheets[id]) { sheets[id === node.id ? 'root' : id] = srcSheets[id]!; delete srcSheets[id]; }
+      if (srcVendors[id]) { vendors[id === node.id ? 'root' : id] = srcVendors[id]!; delete srcVendors[id]; }
     }
     src.sheets = srcSheets;
+    src.vendors = srcVendors;
     const moved = documentIds(files);
-    const data: SpaceData = { folders: node.children ?? [], files, alerts, sheets };
+    const data: SpaceData = { folders: node.children ?? [], files, alerts, sheets, vendors };
 
     const result = this.spaces.transaction(() => {
       const sourceRev = this.spaces.saveData(fromSpaceId, rev, this.encode(fromSpaceId, src));
@@ -294,7 +300,7 @@ export class SpaceService {
   decode(s: SpaceRow): SpaceData {
     if (!s.dataEnc) return structuredClone(EMPTY);
     const d = this.cipher.decryptJson<SpaceData>(s.dataEnc, `space:${s.id}`);
-    return { folders: d.folders ?? [], files: d.files ?? { root: [] }, alerts: d.alerts ?? {}, sheets: d.sheets ?? {} };
+    return { folders: d.folders ?? [], files: d.files ?? { root: [] }, alerts: d.alerts ?? {}, sheets: d.sheets ?? {}, vendors: d.vendors ?? {} };
   }
 
   encode(spaceId: number, data: SpaceData): Buffer {

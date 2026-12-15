@@ -14,6 +14,8 @@ const SH_FIELDS=[
   {k:'responsavel',lbl:'Responsável',res:[/^responsavel/,/respons|gestor|fiscal/]},
   {k:'objeto',lbl:'Objeto',res:[/^objeto/,/detalhamento|descricao|\bdescri/,/\bservico\b|\btitulo\b/,/^contrato$/]},
   {k:'status',lbl:'Status na planilha',res:[/^(status|situacao) do contrato$/,/^(status|situacao)$/]},
+  {k:'aviso',lbl:'Aviso prévio',res:[/aviso previo|antecedencia|denuncia/]},
+  {k:'indice',lbl:'Índice de reajuste',res:[/^indice|indice de reajuste|^reajuste$|indexador/]},
 ];
 // ordem em que os campos aparecem na tela
 const SH_SHOW=['numero','objeto','fornecedor','cnpj','valor','inicio','fim','responsavel','status'].map(k=>SH_FIELDS.find(f=>f.k===k));
@@ -365,7 +367,7 @@ function renderPlanilhas(el){
       </div>`:`<div class="db-empty sh-home-empty">${can?'Importe a planilha de controle da empresa (Excel ou CSV). O Autec monta o painel e confere cada linha com os contratos do espaço.':'Crie um espaço primeiro. A planilha fica ligada a ele.'}
         ${can?`<button class="btn-save" onclick="openSheetImport()">Importar planilha</button>`:`<button class="btn-save" onclick="openNewFolderModal()">Criar espaço</button>`}</div>`}
     </section>`;
-  el.innerHTML=`${P.hero}${P.drill}${P.onboarding}${geralPanel()}${sheetsPanel}<div class="db-grid">${P.attnPanel}${P.unitsPanel}</div>${P.recentPanel}`;
+  el.innerHTML=`${P.hero}${P.drill}${P.onboarding}${geralPanel()}${typeof gestaoPanel==='function'?gestaoPanel():''}${sheetsPanel}<div class="db-grid">${P.attnPanel}${P.unitsPanel}</div>${P.recentPanel}`;
 }
 // ── visão geral de tudo (tela inicial): contratos do Autec + linhas das planilhas ──
 const G_STATUS={vigor:'Em vigor',vencendo:'Vencendo',vencido:'Vencido',encerrado:'Encerrado',naolido:'Não lido'};
@@ -373,7 +375,7 @@ const G_BADGE={vigor:'badge-active',vencendo:'badge-expiring',vencido:'badge-ove
 function geralItems(){
   const out=[], map={active:'vigor',expiring:'vencendo',overdue:'vencido',expired:'encerrado'};
   portfolio().forEach(r=>out.push({o:'autec',name:r.f.name,party:(r.f.parties||[]).filter(p=>p&&p!=='—').slice(-1)[0]||'',space:r.unit.name,spaceId:r.unit.id,
-    st:map[r.s]||'naolido',end:r.end&&r.end!=='—'?r.end:null,v:r.g==='ativo'?r.v:0,go:`selectFile('${r.f.id}')`}));
+    st:map[r.s]||'naolido',end:r.end&&r.end!=='—'?r.end:null,v:r.g==='ativo'?r.v:0,go:`selectFile('${r.f.id}')`,rn:r.f.renewal||null}));
   shAll().forEach(({sh,fid})=>{
     const {links}=shCheck(sh,fid), top=(getFolderPath(fid)||[])[0]||{id:fid,name:shFolderName(fid)};
     sh.rows.forEach((row,i)=>{
@@ -381,7 +383,7 @@ function geralItems(){
       const st0=shRowStatus(sh,row,fid), st=st0==='ativo'||st0==='semprazo'?'vigor':st0;
       const n=shGet(sh,row,'numero'), nm=shGet(sh,row,'fornecedor')||shGet(sh,row,'objeto')||n||'Contrato da planilha';
       out.push({o:'planilha',name:n&&nm!==n?`${n} · ${nm}`:nm,party:shGet(sh,row,'fornecedor'),space:top.name,spaceId:top.id,sheet:sh.name,
-        st,end:shDate(shGet(sh,row,'fim')),v:st==='vigor'||st==='vencendo'?shValue(sh,row).v:0,go:`shOpenRow('${sh.id}',${i})`});
+        st,end:shDate(shGet(sh,row,'fim')),v:st==='vigor'||st==='vencendo'?shValue(sh,row).v:0,go:`shOpenRow('${sh.id}',${i})`,rn:(sh.renew||{})[shRowKey(sh,row,i)]||null});
     });
   });
   return out;
@@ -393,7 +395,7 @@ function geralPanel(){
   const spaces=[...new Map(all.map(x=>[x.spaceId,x.space])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
   const venc=x=>{ const d=x.end?daysUntil(x.end):null;
     switch(F.venc){ case 'vencidos': return d!==null&&d<0; case '30': case '90': case '365': return d!==null&&d>=0&&d<=+F.venc; case 'sem': return d===null; default: return true; } };
-  const base=all.filter(x=>(!F.space||x.spaceId===F.space)&&(!F.o||x.o===F.o)&&venc(x)&&(!q||shNorm(x.name+' '+x.party).includes(q)));
+  const base=all.filter(x=>(!F.space||x.spaceId===F.space)&&(!F.o||x.o===F.o)&&venc(x)&&(!q||shNorm(x.name+' '+x.party).includes(q))&&(!F.rn||(F.rn==='sem'?(x.st==='vencendo'||x.st==='vencido')&&!x.rn?.status:x.rn?.status===F.rn)));
   const list=base.filter(x=>!F.st||x.st===F.st);
   const c=k=>base.filter(x=>x.st===k).length;
   const valor=base.reduce((a,x)=>a+(x.v||0),0);
@@ -413,6 +415,7 @@ function geralPanel(){
       ${sel('st','Situação',Object.entries(G_STATUS))}
       ${sel('venc','Vencimento',[['vencidos','Já vencidos'],['30','Próximos 30 dias'],['90','Próximos 90 dias'],['365','Próximos 12 meses'],['sem','Sem data de término']])}
       ${sel('o','Origem',[['autec','Contrato no Autec'],['planilha','Só na planilha']])}
+      ${sel('rn','Renovação',[['sem','Vencendo sem ninguém cuidando'],...Object.entries(RENEW)])}
     </div>
     <div class="g-kpis kpi-strip sh-kpis">
       ${kpi('vigor',c('vigor'),'Em vigor')}
@@ -425,7 +428,7 @@ function geralPanel(){
     <div class="g-count">${list.length} contrato${list.length===1?'':'s'}${list.length!==all.length?` de ${all.length}`:''}</div>
     <div class="db-list g-list">${list.length?list.slice(0,more).map(x=>`<button class="db-row" onclick="${x.go}">
         <span class="db-row-main"><span class="db-row-name">${esc(x.name)}</span><span class="db-row-sub">${esc(x.space)}${x.o==='planilha'?` · planilha ${esc(x.sheet)}`:''}</span></span>
-        <span class="g-tags"><span class="badge ${G_BADGE[x.st]}"><span class="badge-dot"></span>${G_STATUS[x.st]}</span>${x.o==='planilha'?'<span class="ctc-flag miss">Sem PDF</span>':''}</span>
+        <span class="g-tags"><span class="badge ${G_BADGE[x.st]}"><span class="badge-dot"></span>${G_STATUS[x.st]}</span>${x.o==='planilha'?'<span class="ctc-flag miss">Sem PDF</span>':''}${x.rn?.status?`<span class="ctc-flag ok" title="${esc(x.rn.owner||'')}">${RENEW[x.rn.status]}</span>`:''}</span>
         <span class="db-row-side"><span class="db-when ${x.st==='vencido'?'late':x.st==='vencendo'?'soon':''}">${when(x)}</span><span class="db-row-sub">${x.v?brl(x.v)+'/mês':''}</span></span>
       </button>`).join(''):'<div class="db-empty">Nenhum contrato com esses filtros.</div>'}</div>
     ${list.length>more?`<button class="sh-more" onclick="S.gMore=${more};renderWorkspace()">Mostrar mais ${Math.min(8,list.length-more)} de ${list.length-more}</button>`:''}
@@ -669,6 +672,7 @@ function openSheetRow(i){
       </div>
       ${conf}
       ${typeof agendaLinks==='function'&&t.fim&&st!=='encerrado'?agendaLinks({uid:`row-${sh.id}-${i}`,name:id?`${id} · ${shGet(sh,r,'objeto')||name}`:name,party:shGet(sh,r,'fornecedor'),space:`${shFolderName(fid)} · planilha ${sh.name}`,end:t.fim,value:v.v?brl(v.v):'',src:'Planilha de controle'}):''}
+      ${typeof gestaoHtml==='function'?gestaoHtml({sheet:sh.id,row:i}):''}
       ${secs}
       ${hidden.length?`<p class="shd-empty">Sem preenchimento na planilha: ${hidden.map(esc).join(', ')}.</p>`:''}
     </div>

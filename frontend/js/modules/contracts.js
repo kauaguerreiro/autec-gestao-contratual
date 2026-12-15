@@ -223,6 +223,7 @@ function openFileDrawer(f){
       ${confHtml}
       ${typeof shDrawerBlock==='function'?shDrawerBlock(f):''}
       ${typeof agendaForFile==='function'?agendaForFile(f):''}
+      ${typeof gestaoHtml==='function'&&(!f.contractType||f.contractType==='Principal')?gestaoHtml({file:f.id}):''}
 
       ${f.hasBlob?`
       <div class="doc-preview" title="Passe o mouse e role para ler">

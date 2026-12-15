@@ -84,6 +84,7 @@ export function buildRoutes({ services, repos }: Container): Router {
   r.post('/notifications/calendar', auth, h(noteCtl.rotateCalendar));
   r.delete('/notifications/calendar', auth, h(noteCtl.disableCalendar));
   r.get('/agenda/:token.ics', feedLimit, h(noteCtl.feed));
+  r.get('/indices', auth, h(async (_req, res) => res.json(await services.indices.current())));
 
   // relatórios
   r.get('/reports/summary', auth, h(spaceCtl.summary));

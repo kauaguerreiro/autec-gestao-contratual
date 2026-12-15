@@ -47,7 +47,12 @@ export interface SpaceData {
   alerts: Record<string, number>;
   /** Planilhas de controle por pasta ('root' = raiz do espaço). */
   sheets?: Record<string, SheetData[]>;
+  /** Fornecedores por pasta e CNPJ: documentos com validade (certidões, seguro, garantia). */
+  vendors?: Record<string, Record<string, VendorData>>;
 }
+
+export interface VendorDoc { id: string; type: string; valid?: string; note?: string }
+export interface VendorData { name?: string; docs: VendorDoc[] }
 
 export interface SheetData {
   id: string;

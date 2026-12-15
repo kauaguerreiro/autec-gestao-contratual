@@ -56,6 +56,23 @@ const sheetSchema = z.object({
   sheetName: z.string().max(200).optional(),
   importedAt: z.string().max(40).optional(),
   updatedAt: z.string().max(40).optional(),
+  /** Por linha (chave da linha): acompanhamento da renovação, aviso prévio e reajuste informados no Autec. */
+  renew: z.record(z.object({ status: z.string().max(20).optional(), owner: z.string().max(120).optional(), note: z.string().max(500).optional(), at: z.string().max(40).optional(),
+    notice: z.number().int().min(0).max(3650).optional(), index: z.string().max(20).optional(), pct: z.number().min(0).max(1000).optional() })).optional(),
+  /** O que mudou na última atualização da planilha. */
+  lastChange: z.object({
+    at: z.string().max(40),
+    added: z.array(z.string().max(300)).max(1000),
+    removed: z.array(z.string().max(300)).max(1000),
+    changed: z.array(z.object({ key: z.string().max(300), field: z.string().max(200), from: z.string().max(1000), to: z.string().max(1000) })).max(2000),
+  }).optional(),
+  /** Arquivo de origem no OneDrive/SharePoint, para sincronizar sem importar de novo. */
+  source: z.object({ kind: z.literal('graph'), url: z.string().url().max(2000), syncedAt: z.string().max(40).optional() }).optional(),
+});
+
+const vendorSchema = z.object({
+  name: z.string().max(300).optional(),
+  docs: z.array(z.object({ id: z.string().max(80), type: z.string().max(120), valid: z.string().max(40).optional(), note: z.string().max(500).optional() })).max(100),
 });
 
 export const spaceSaveSchema = z.object({
@@ -64,6 +81,7 @@ export const spaceSaveSchema = z.object({
   files: z.record(z.array(z.object({ id: z.string().regex(/^[\w.-]{1,120}$/), name: z.string().max(500) }).passthrough()).max(20000)),
   alerts: z.record(z.number()).default({}),
   sheets: z.record(z.array(sheetSchema).max(50)).default({}),
+  vendors: z.record(z.record(vendorSchema)).default({}),
 });
 
 export const shareFolderSchema = z.object({

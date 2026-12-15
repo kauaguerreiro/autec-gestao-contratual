@@ -25,6 +25,10 @@ Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois e sem blo
  "data_termino": "AAAA-MM-DD" | null (calcule a partir do prazo em meses se necessário; null se indeterminado),
  "prazo_indeterminado": boolean,
  "forma_pagamento": string | null (APENAS os meios de pagamento, no padrão: "TED" (inclui transferência, DOC e depósito em conta), "PIX CNPJ", "PIX CPF", "PIX E-MAIL", "PIX TELEFONE", "PIX CHAVE ALEATÓRIA" (informe o tipo da chave PIX citada no contrato; se o tipo não for informado, use só "PIX") e "BOLETO". Outros meios em maiúsculas: "CARTÃO", "DÉBITO AUTOMÁTICO", "CHEQUE". Mais de um meio: junte com " e ", ex.: "TED e BOLETO". Sem prazos, bancos, números de conta ou condições),
+ "aviso_previo_dias": number | null (dias de antecedência exigidos para avisar que não vai renovar ou para rescindir, ex.: 30, 60, 90; null se o contrato não fala),
+ "renovacao_automatica": boolean | null (true se o contrato se renova sozinho sem manifestação das partes),
+ "indice_reajuste": string | null (índice de reajuste anual: "IPCA", "IGP-M", "INPC", "IGP-DI", "IPC-FIPE"; "PERCENTUAL" se for percentual fixo; null se não houver),
+ "reajuste_percentual": number | null (só quando o reajuste é percentual fixo, ex.: 5 para 5%),
  "partes": [ { "nome": string, "documento": string | null (CNPJ ou CPF formatado), "papel": "Contratante" | "Contratada" | "Interveniente" | string } ],
  "contrato_referenciado": string | null (para aditivos/distratos: identificação do contrato original),
  "observacoes": string | null,
@@ -269,6 +273,10 @@ function applyAIResult(f,r){
   f.payment=normalizePayment(r.forma_pagamento);
   f.startDate=isoOk(r.data_inicio)?r.data_inicio:'—';
   f.endDate=isoOk(r.data_termino)?r.data_termino:'—';
+  if(Number(r.aviso_previo_dias)>0) f.noticeDays=Math.round(Number(r.aviso_previo_dias));
+  if(typeof r.renovacao_automatica==='boolean') f.autoRenew=r.renovacao_automatica;
+  if(r.indice_reajuste){ const ix=String(r.indice_reajuste).toUpperCase().replace(/\s+/g,'').replace('IGPM','IGP-M').replace('IPCFIPE','IPC-FIPE').replace('IGPDI','IGP-DI'); f.readjIndex=ix==='PERCENTUAL'?'Percentual':ix; }
+  if(Number(r.reajuste_percentual)>0) f.readjPct=Number(r.reajuste_percentual);
   const partes=Array.isArray(r.partes)?r.partes.filter(p=>p&&p.nome):[];
   if(partes.length){
     f.parties=partes.map(p=>p.nome); f.cnpj=partes.map(p=>p.documento||'—'); f.partyRoles=partes.map(p=>p.papel||'Parte');

@@ -26,6 +26,8 @@ export interface DueItem {
   days: number;
   value: string | null;
   source: 'contrato' | 'planilha';
+  /** vencimento do contrato, prazo de aviso prévio ou validade de documento do fornecedor */
+  kind?: 'fim' | 'aviso' | 'documento';
 }
 
 /** Teams (Workflows ou conector antigo) e Slack. Outros endereços são recusados (evita SSRF). */
@@ -58,6 +60,14 @@ export function parseDate(v: unknown): string | null {
 }
 
 const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+const norm = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Mesma chave de linha usada no site (sheets/gestao.js): nº do contrato, ou CNPJ + fornecedor, ou nº da linha. */
+function rowKey(sh: any, r: unknown[], i: number): string {
+  const m = sh.map ?? {}, get = (k: string) => (m[k] >= 0 ? r[m[k]] : '');
+  const n = norm(get('numero')); if (n) return 'n:' + n;
+  const c = digits(get('cnpj')), f = norm(get('fornecedor')); if (c || f) return 'c:' + c + '|' + f;
+  return 'l:' + ((sh.lines ?? [])[i] ?? i);
+}
 const CLOSED = /encerr|distrat|rescin|cancelad|finalizad|inativ/i;
 
 /** Texto de iCalendar: escapa e quebra linhas longas (RFC 5545). */
@@ -72,6 +82,13 @@ function fold(line: string): string {
   }
   out.push(cur);
   return out.join('\r\n');
+}
+/** "vence em 5 dia(s)", "prazo de aviso em 5 dia(s)"… conforme o tipo. */
+function whenTxt(x: DueItem): string {
+  const what = x.kind === 'aviso' ? 'prazo de aviso' : x.kind === 'documento' ? 'documento' : '';
+  if (x.days < 0) return `${what ? what + ' ' : ''}venceu há ${-x.days} dia(s)`;
+  if (x.days === 0) return `${what ? what + ' ' : ''}vence hoje`;
+  return `${what ? what + ' ' : ''}vence em ${x.days} dia(s)`;
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -180,6 +197,8 @@ export class NotificationService {
         const ends = [d, ...docs.filter((x: any) => x.parentId === d.id && x.contractType === 'Aditivo')].map((x: any) => parseDate(x.endDate)).filter(Boolean) as string[];
         const end = ends.sort().pop();
         if (!end || ended.has(d.id)) continue;
+        if (Number(d.noticeDays) > 0) { const by = iso(new Date(Date.parse(end + 'T00:00:00Z') - Number(d.noticeDays) * 864e5));
+          out.push({ uid: `aviso-${s.id}-${d.id}`, name: `Avisar até aqui se não for renovar: ${d.name ?? 'Contrato'}`, party: (d.parties ?? []).filter((p: string) => p && p !== '—').slice(-1)[0] ?? null, space: spaceName, end: by, days: daysFrom(by, today), value: null, source: 'contrato', kind: 'aviso' }); }
         out.push({ uid: `doc-${s.id}-${d.id}`, name: String(d.name ?? 'Contrato'), party: (d.parties ?? []).filter((p: string) => p && p !== '—').slice(-1)[0] ?? null,
           space: spaceName, end, days: daysFrom(end, today), value: d.value && d.value !== '—' ? String(d.value) : null, source: 'contrato' });
       }
@@ -194,10 +213,17 @@ export class NotificationService {
             const cnpj = m.cnpj >= 0 ? digits(r[m.cnpj]) : '';
             if (cnpj.length >= 11 && cnpjs.has(cnpj)) return; // já entra pelo contrato
             const pick = (k: string) => (m[k] >= 0 ? String(r[m[k]] ?? '').trim() : '');
+            const meta = Object.values(sh.renew ?? {}).length ? (sh.renew ?? {})[rowKey(sh, r, i)] : undefined;
+            const notice = Number(meta?.notice ?? (m.aviso >= 0 ? String(r[m.aviso] ?? '').replace(/\D/g, '') : 0)) || 0;
+            if (notice > 0) { const by = iso(new Date(Date.parse(end + 'T00:00:00Z') - notice * 864e5)); out.push({ uid: `aviso-row-${s.id}-${sh.id}-${i}`, name: `Avisar até aqui se não for renovar: ${pick('numero') || pick('fornecedor') || 'contrato da planilha'}`, party: pick('fornecedor') || null, space: `${spaceName} · planilha ${sh.name}`, end: by, days: daysFrom(by, today), value: null, source: 'planilha', kind: 'aviso' }); }
             out.push({ uid: `row-${s.id}-${sh.id}-${i}`, name: pick('numero') ? `${pick('numero')} · ${pick('objeto') || pick('fornecedor')}` : pick('objeto') || pick('fornecedor') || 'Contrato da planilha',
               party: pick('fornecedor') || null, space: `${spaceName} · planilha ${sh.name}`, end, days: daysFrom(end, today), value: pick('valor') || null, source: 'planilha' });
           });
         }
+      }
+      for (const byCnpj of Object.values(data.vendors ?? {})) for (const [cnpj, v] of Object.entries(byCnpj)) for (const doc of v.docs ?? []) {
+        const valid = parseDate(doc.valid); if (!valid) continue;
+        out.push({ uid: `vd-${s.id}-${cnpj}-${doc.id}`, name: `${doc.type} de ${v.name || 'fornecedor ' + cnpj}`, party: v.name ?? null, space: spaceName, end: valid, days: daysFrom(valid, today), value: null, source: 'contrato', kind: 'documento' });
       }
     }
     return out.sort((a, b) => a.end.localeCompare(b.end));
@@ -234,7 +260,7 @@ export class NotificationService {
   }
 
   private textOf(late: DueItem[], soon: DueItem[], days: number): string {
-    const fmt = (x: DueItem) => `• ${x.name}${x.party ? ` (${x.party})` : ''} — ${x.days < 0 ? `venceu há ${-x.days} dia(s)` : x.days === 0 ? 'vence hoje' : `vence em ${x.days} dia(s)`}, ${x.end.split('-').reverse().join('/')} — ${x.space}`;
+    const fmt = (x: DueItem) => `• ${x.name}${x.party ? ` (${x.party})` : ''} — ${whenTxt(x)}, ${x.end.split('-').reverse().join('/')} — ${x.space}`;
     const parts = [`${env.orgName}: resumo de vencimentos`];
     if (soon.length) parts.push('', `Vencem nos próximos ${days} dias (${soon.length}):`, ...soon.slice(0, 40).map(fmt));
     if (late.length) parts.push('', `Vencidos sem renovação ou distrato (${late.length}):`, ...late.slice(0, 40).map(fmt));
@@ -243,7 +269,7 @@ export class NotificationService {
 
   private htmlOf(late: DueItem[], soon: DueItem[], days: number): string {
     const row = (x: DueItem) => `<tr><td style="padding:8px 10px;border-top:1px solid #E6EAF0"><strong>${esc(x.name)}</strong><br><span style="color:#5B6B80">${esc([x.party, x.space].filter(Boolean).join(' · '))}</span></td>
-      <td style="padding:8px 10px;border-top:1px solid #E6EAF0;white-space:nowrap;color:${x.days < 0 ? '#B3261E' : '#9A6400'}">${x.days < 0 ? `Venceu há ${-x.days} dia(s)` : x.days === 0 ? 'Vence hoje' : `Em ${x.days} dia(s)`}<br><span style="color:#5B6B80">${x.end.split('-').reverse().join('/')}</span></td></tr>`;
+      <td style="padding:8px 10px;border-top:1px solid #E6EAF0;white-space:nowrap;color:${x.days < 0 ? '#B3261E' : '#9A6400'}">${esc(whenTxt(x).replace(/^./, (c) => c.toUpperCase()))}<br><span style="color:#5B6B80">${x.end.split('-').reverse().join('/')}</span></td></tr>`;
     const table = (title: string, list: DueItem[]) => list.length ? `<h3 style="font:600 14px Arial;color:#0F1B2D;margin:22px 0 6px">${esc(title)}</h3><table style="width:100%;border-collapse:collapse;font:13px Arial;color:#0F1B2D">${list.slice(0, 40).map(row).join('')}</table>${list.length > 40 ? `<p style="font:12px Arial;color:#5B6B80">E mais ${list.length - 40}.</p>` : ''}` : '';
     return `<div style="max-width:640px;margin:0 auto;padding:24px;font:14px Arial;color:#0F1B2D">
       <div style="font:700 18px Georgia;color:#0B2A4A">${esc(env.orgName)}</div>
