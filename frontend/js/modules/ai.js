@@ -262,8 +262,9 @@ function guessTypeFromName(name){
 function relinkAll(){
   let changed=false;
   allFilesList().forEach(f=>{
-    if(f.parentId){const p=findFile(f.parentId); if(!p||!sameParties(f,p)){delete f.parentId; changed=true;}}
-    if(!f.parentId&&f.contractType!=='Principal'){const p=findParentContract(f); if(p){f.parentId=p.id; changed=true;}}
+    // ligação feita à mão (linkManual) vale mesmo sem o mesmo CNPJ; noAutoLink = a pessoa desligou, não religar sozinho
+    if(f.parentId){const p=findFile(f.parentId); if(!p||p.id===f.id||(!f.linkManual&&!sameParties(f,p))){delete f.parentId; delete f.linkManual; changed=true;}}
+    if(!f.parentId&&f.contractType!=='Principal'&&!f.noAutoLink){const p=findParentContract(f); if(p){f.parentId=p.id; changed=true;}}
   });
   if(changed) saveData();
 }
@@ -287,8 +288,7 @@ function applyAIResult(f,r){
   f.objectFull=r.objeto||''; f.object=shortObject(r.objeto); f.objRefined=wordCount(f.object)<=8; f.aiTitle=r.titulo||''; f.aiNotes=r.observacoes||''; f.aiRef=r.contrato_referenciado||'';
   f.confidence=Math.max(0,Math.min(1,Number(r.confianca)||0.8));
   f.statusMode='auto';
-  delete f.parentId;
-  if(f.contractType!=='Principal'){const p=findParentContract(f); if(p) f.parentId=p.id;}
+  if(!f.linkManual){ delete f.parentId; if(f.contractType!=='Principal'&&!f.noAutoLink){const p=findParentContract(f); if(p) f.parentId=p.id;} }
   f.processing='done'; f.aiError=''; f.aiAt=todayISO(); f.updatedAt=todayISO();
 }
 
