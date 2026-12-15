@@ -315,7 +315,8 @@ describe('Autec API 2.0', () => {
     const br = (iso: string) => iso.split('-').reverse().join('/');
     const mine = (await ana.call('GET', '/spaces')).json.spaces.find((s: any) => s.kind === 'personal');
     const body = { rev: mine.rev, folders: [{ id: 'f_av', name: 'Avisos', children: [] }], alerts: {},
-      files: { root: [], f_av: [{ id: 'doc_av', name: 'Contrato Limpeza Predial', contractType: 'Principal', endDate: day(40), noticeDays: 30, parties: ['Renapsi', 'Limpa Tudo Ltda'], cnpj: ['—', '11.222.333/0001-44'], value: 'R$ 900,00' }] },
+      files: { root: [], f_av: [{ id: 'doc_av', name: 'Contrato Limpeza Predial', contractType: 'Principal', endDate: day(40), noticeDays: 30, parties: ['Renapsi', 'Limpa Tudo Ltda'], cnpj: ['—', '11.222.333/0001-44'], value: 'R$ 900,00' },
+        { id: 'doc_pag', name: 'Contrato Copeiragem', contractType: 'Principal', value: 'R$ 2.500,00', startDate: day(-20), payFrom: day(-40).slice(0, 7), parties: ['Renapsi', 'Copa Boa Ltda'] }] },
       vendors: { f_av: { '99888777000166': { name: 'Vigilância Forte', docs: [{ id: 'vd_av', type: 'CND Federal', valid: day(15) }] } } },
       sheets: { f_av: [{ id: 'sh_av', name: 'Controle', cols: ['Nº', 'Fornecedor', 'Fim', 'Status', 'CNPJ'], map: { numero: 0, fornecedor: 1, fim: 2, status: 3, cnpj: 4 },
         rows: [['PJ7', 'Vigilância Forte', br(day(20)), 'Vigente', '99.888.777/0001-66'], ['PJ8', 'Encerrada SA', br(day(5)), 'Encerrado', ''], ['AL1', 'Limpa Tudo', br(day(10)), 'Vigente', '11.222.333/0001-44']] }] } };
@@ -331,12 +332,15 @@ describe('Autec API 2.0', () => {
     const t = await ana.call('POST', '/notifications/test');
     assert.equal(t.status, 200);
     assert.equal(t.json.email, true);
-    assert.equal(t.json.items, 3, 'prazo de aviso do contrato (o término está fora dos 30 dias), linha da planilha e certidão; a encerrada e a repetida (mesmo CNPJ) ficam de fora');
+    assert.equal(t.json.items, 4, 'prazo de aviso do contrato (o término está fora dos 30 dias), linha da planilha, certidão e pagamento atrasado; a encerrada e a repetida (mesmo CNPJ) ficam de fora');
     const mail = sentMail.at(-1);
     assert.equal(mail.to, 'ana@renapsi.org.br');
     assert.match(mail.text, /Avisar até aqui se não for renovar: Contrato Limpeza Predial/);
     assert.match(mail.text, /prazo de aviso vence em 10 dia/);
     assert.match(mail.text, /CND Federal de Vigilância Forte/);
+    assert.match(mail.text, /Pagamentos em atraso ou da próxima semana \(1\)/);
+    assert.match(mail.text, /Pagamento: Contrato Copeiragem .*atrasado há 20 dia\(s\).*R\$ 2\.500,00/);
+    assert.match(mail.subject, /1 com pagamento atrasado/);
     assert.match(mail.text, /Vigilância Forte/);
     assert.doesNotMatch(mail.text, /Encerrada SA/);
 

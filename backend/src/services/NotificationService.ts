@@ -27,7 +27,7 @@ export interface DueItem {
   value: string | null;
   source: 'contrato' | 'planilha';
   /** vencimento do contrato, prazo de aviso prévio ou validade de documento do fornecedor */
-  kind?: 'fim' | 'aviso' | 'documento';
+  kind?: 'fim' | 'aviso' | 'documento' | 'pagamento';
 }
 
 /** Teams (Workflows ou conector antigo) e Slack. Outros endereços são recusados (evita SSRF). */
@@ -85,10 +85,54 @@ function fold(line: string): string {
 }
 /** "vence em 5 dia(s)", "prazo de aviso em 5 dia(s)"… conforme o tipo. */
 function whenTxt(x: DueItem): string {
+  if (x.kind === 'pagamento') return x.days < 0 ? `atrasado há ${-x.days} dia(s)` : x.days === 0 ? 'vence hoje' : `vence em ${x.days} dia(s)`;
   const what = x.kind === 'aviso' ? 'prazo de aviso' : x.kind === 'documento' ? 'documento' : '';
   if (x.days < 0) return `${what ? what + ' ' : ''}venceu há ${-x.days} dia(s)`;
   if (x.days === 0) return `${what ? what + ' ' : ''}vence hoje`;
   return `${what ? what + ' ' : ''}vence em ${x.days} dia(s)`;
+}
+// ── pagamentos (mesma regra do site: frontend/js/modules/pagamentos.js) ──
+/** Controle começa em dez/2026 por padrão: parcelas antigas não viram atraso (ninguém lançou o passado). */
+const PAG_DESDE = '2026-12';
+const brlNum = (v: unknown): number => {
+  const t = String(v ?? '').replace(/[^\d,.-]/g, '');
+  if (!t) return 0;
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  return Number.isFinite(n) ? n : 0;
+};
+const brl = (n: number) => 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+function dueDate(y: number, m: number, rule: string, startDay: number): string {
+  const r = String(rule || '').trim().toLowerCase();
+  const util = r.match(/(\d{1,2})\s*[ºo°]?\s*dia\s*[uú]til/);
+  if (util) { let n = +util[1], c = 0; for (let day = 1; day <= lastDay(y, m); day++) { const wd = new Date(Date.UTC(y, m - 1, day)).getUTCDay(); if (wd !== 0 && wd !== 6 && ++c === n) return `${y}-${pad2(m)}-${pad2(day)}`; } }
+  const fixed = r.match(/^(?:dia\s*)?(\d{1,2})$/);
+  const day = fixed ? Math.min(Math.max(+fixed[1], 1), 31) : (startDay || 1);
+  return `${y}-${pad2(m)}-${pad2(Math.min(day, lastDay(y, m)))}`;
+}
+/** Parcelas do contrato principal (valor muda a partir de cada aditivo; para no término ou no distrato). */
+export function paymentSchedule(root: any, children: any[], today: string): Array<{ key: string; due: string; v: number }> {
+  const start = parseDate(root.startDate); if (!start) return [];
+  const docs = [root, ...children];
+  const steps = docs.filter((d) => d.contractType !== 'Distrato' && brlNum(d.value) > 0 && !/único/i.test(String(d.value ?? '')))
+    .map((d) => ({ from: parseDate(d.startDate) ?? start, v: brlNum(d.value) })).sort((a, b) => a.from.localeCompare(b.from));
+  if (!steps.length) return [];
+  const ends = docs.filter((d) => d.contractType !== 'Distrato').map((d) => parseDate(d.endDate)).filter(Boolean) as string[];
+  let end = ends.sort().pop() ?? null;
+  const dist = children.find((d) => d.contractType === 'Distrato'); const dd = dist && parseDate(dist.startDate);
+  if (dd && (!end || dd < end)) end = dd;
+  const until = end ?? iso(new Date(Date.parse(today + 'T00:00:00Z') + 365 * 864e5));
+  const rule = [...docs].reverse().find((d) => d.payDay && d.payDay !== '—')?.payDay ?? '';
+  const out: Array<{ key: string; due: string; v: number }> = [];
+  let [y, m] = start.split('-').map(Number); const sd = +start.slice(8, 10);
+  while (out.length < 240) {
+    const due = dueDate(y, m, rule, sd);
+    if (due > until) break;
+    if (due >= start) out.push({ key: `${y}-${pad2(m)}`, due, v: (steps.filter((s) => s.from <= due).pop() ?? steps[0]).v });
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  return out;
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -229,6 +273,30 @@ export class NotificationService {
     return out.sort((a, b) => a.end.localeCompare(b.end));
   }
 
+  /** Pagamentos em atraso ou da próxima semana, uma linha por contrato (só contratos do Autec). */
+  payments(user: AuthUser, today = iso(new Date())): DueItem[] {
+    const out: DueItem[] = [];
+    for (const s of this.spaces.list(user)) {
+      const spaceName = s.name ?? 'Meu espaço';
+      const docs = Object.values((s.data as SpaceData).files ?? {}).flat() as any[];
+      for (const d of docs) {
+        if (d.contractType !== 'Principal') continue;
+        const kids = docs.filter((x) => x.parentId === d.id && x.id !== d.id);
+        if (kids.some((x) => x.contractType === 'Distrato')) continue;
+        const from = /^\d{4}-\d{2}$/.test(d.payFrom ?? '') ? d.payFrom : PAG_DESDE;
+        const open = paymentSchedule(d, kids, today).filter((p) => p.key >= from && !d.payments?.[p.key]?.paid)
+          .map((p) => ({ ...p, days: daysFrom(p.due, today) })).filter((p) => p.days <= 7);
+        if (!open.length) continue;
+        const late = open.filter((p) => p.days < 0), first = open[0];
+        const party = (d.parties ?? []).filter((p: string) => p && p !== '—').slice(-1)[0] ?? null;
+        const name = late.length > 1 ? `${late.length} pagamentos em atraso: ${d.name ?? 'Contrato'}` : `Pagamento: ${d.name ?? 'Contrato'}`;
+        out.push({ uid: `pag-${s.id}-${d.id}`, name, party, space: spaceName, end: first.due, days: first.days,
+          value: brl(open.reduce((t, p) => t + p.v, 0)), source: 'contrato', kind: 'pagamento' });
+      }
+    }
+    return out.sort((a, b) => a.end.localeCompare(b.end));
+  }
+
   // ── agenda (.ics) ───────────────────────────────────────
   ics(user: AuthUser): string {
     const days = this.prefs(user).days;
@@ -256,18 +324,19 @@ export class NotificationService {
     const all = this.items(user);
     const late = all.filter((x) => x.days < 0 && x.days >= -60);
     const soon = all.filter((x) => x.days >= 0 && x.days <= days);
-    return { late, soon };
+    return { late, soon, pays: this.payments(user) };
   }
 
-  private textOf(late: DueItem[], soon: DueItem[], days: number): string {
+  private textOf(late: DueItem[], soon: DueItem[], days: number, pays: DueItem[] = []): string {
     const fmt = (x: DueItem) => `• ${x.name}${x.party ? ` (${x.party})` : ''} — ${whenTxt(x)}, ${x.end.split('-').reverse().join('/')} — ${x.space}`;
     const parts = [`${env.orgName}: resumo de vencimentos`];
     if (soon.length) parts.push('', `Vencem nos próximos ${days} dias (${soon.length}):`, ...soon.slice(0, 40).map(fmt));
     if (late.length) parts.push('', `Vencidos sem renovação ou distrato (${late.length}):`, ...late.slice(0, 40).map(fmt));
+    if (pays.length) parts.push('', `Pagamentos em atraso ou da próxima semana (${pays.length}):`, ...pays.slice(0, 40).map((x) => `${fmt(x)} — ${x.value}`));
     return parts.join('\n');
   }
 
-  private htmlOf(late: DueItem[], soon: DueItem[], days: number): string {
+  private htmlOf(late: DueItem[], soon: DueItem[], days: number, pays: DueItem[] = []): string {
     const row = (x: DueItem) => `<tr><td style="padding:8px 10px;border-top:1px solid #E6EAF0"><strong>${esc(x.name)}</strong><br><span style="color:#5B6B80">${esc([x.party, x.space].filter(Boolean).join(' · '))}</span></td>
       <td style="padding:8px 10px;border-top:1px solid #E6EAF0;white-space:nowrap;color:${x.days < 0 ? '#B3261E' : '#9A6400'}">${esc(whenTxt(x).replace(/^./, (c) => c.toUpperCase()))}<br><span style="color:#5B6B80">${x.end.split('-').reverse().join('/')}</span></td></tr>`;
     const table = (title: string, list: DueItem[]) => list.length ? `<h3 style="font:600 14px Arial;color:#0F1B2D;margin:22px 0 6px">${esc(title)}</h3><table style="width:100%;border-collapse:collapse;font:13px Arial;color:#0F1B2D">${list.slice(0, 40).map(row).join('')}</table>${list.length > 40 ? `<p style="font:12px Arial;color:#5B6B80">E mais ${list.length - 40}.</p>` : ''}` : '';
@@ -276,6 +345,7 @@ export class NotificationService {
       <p style="color:#5B6B80;margin:4px 0 0">Resumo de vencimentos de contratos</p>
       ${table(`Vencem nos próximos ${days} dias (${soon.length})`, soon)}
       ${table(`Vencidos sem renovação ou distrato (${late.length})`, late)}
+      ${table(`Pagamentos em atraso ou da próxima semana (${pays.length})`, pays.map((x) => ({ ...x, party: [x.value, x.party].filter(Boolean).join(' · ') })))}
       <p style="font:12px Arial;color:#8792A2;margin-top:28px">Você recebe este aviso porque ativou os avisos de vencimento no ${esc(env.orgName)}. Para parar, desative em Avisos de vencimento.</p></div>`;
   }
 
@@ -283,14 +353,15 @@ export class NotificationService {
   async send(user: AuthUser, opts: { force?: boolean } = {}): Promise<{ email: boolean; webhook: boolean; items: number }> {
     const r = this.row(user.id);
     const days = r?.days ?? 30;
-    const { late, soon } = this.digest(user, days);
-    const items = late.length + soon.length;
+    const { late, soon, pays } = this.digest(user, days);
+    const items = late.length + soon.length + pays.length;
+    const paysLate = pays.filter((x) => x.days < 0).length;
     const res = { email: false, webhook: false, items };
     if (!items && !opts.force) return res;
-    const subject = items ? `${env.orgName}: ${soon.length} contrato(s) vencendo, ${late.length} vencido(s)` : `${env.orgName}: nenhum contrato vencendo`;
-    const text = items ? this.textOf(late, soon, days) : `${env.orgName}: nenhum contrato vence nos próximos ${days} dias.`;
+    const subject = items ? `${env.orgName}: ${soon.length} contrato(s) vencendo, ${late.length} vencido(s)${paysLate ? `, ${paysLate} com pagamento atrasado` : ''}` : `${env.orgName}: nenhum contrato vencendo`;
+    const text = items ? this.textOf(late, soon, days, pays) : `${env.orgName}: nenhum contrato vence nos próximos ${days} dias.`;
     if (r?.email && this.transport) {
-      await this.transport.sendMail({ from: env.mailFrom || env.smtpUser, to: user.email, subject, text, html: items ? this.htmlOf(late, soon, days) : undefined });
+      await this.transport.sendMail({ from: env.mailFrom || env.smtpUser, to: user.email, subject, text, html: items ? this.htmlOf(late, soon, days, pays) : undefined });
       res.email = true;
     }
     const hook = r?.webhook_enc ? this.cipher.decryptText(r.webhook_enc, `webhook:${user.id}`) : null;

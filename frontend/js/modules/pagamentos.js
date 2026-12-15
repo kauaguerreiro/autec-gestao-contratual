@@ -13,7 +13,7 @@ const lastDay=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate(); // m = 1..12
 /** Dia do vencimento no mês: número fixo, "Nº dia útil" ou, sem regra, o dia do início. */
 function pagDueDate(y,m,rule,startDay){
   const r=String(rule||'').trim().toLowerCase();
-  const util=r.match(/(\d{1,2})\s*[ºo°]?\s*dia\s*u[tú]il/);
+  const util=r.match(/(\d{1,2})\s*[ºo°]?\s*dia\s*[uú]til/);
   if(util){ let n=+util[1], d=0; for(let day=1;day<=lastDay(y,m);day++){ const wd=new Date(Date.UTC(y,m-1,day)).getUTCDay(); if(wd!==0&&wd!==6&&++d===n) return `${y}-${pad2(m)}-${pad2(day)}`; } }
   const fixed=r.match(/^(?:dia\s*)?(\d{1,2})$/);
   const day=fixed?Math.min(Math.max(+fixed[1],1),31):(startDay||1);
