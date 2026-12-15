@@ -199,13 +199,13 @@ function gestaoActions(days=30){
   shAll().forEach(({sh,fid})=>{ const {links}=shCheck(sh,fid); sh.rows.forEach((row,i)=>{ if(links[i]) return; const st=shRowStatus(sh,row,fid); const nm=shGet(sh,row,'fornecedor')||shGet(sh,row,'objeto')||shGet(sh,row,'numero'); handle({sheet:sh.id,row:i},nm,`${shFolderName(fid)} · planilha ${sh.name}`,`shOpenRow('${sh.id}',${i})`,st); }); });
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
-const G_KIND={aviso:'Aviso prévio',reajuste:'Reajuste',doc:'Documento'};
+const G_KIND={aviso:'Aviso prévio',reajuste:'Reajuste',doc:'Documento',pag:'Pagamento'};
 function gestaoPanel(){
-  const list=gestaoActions(60);
+  const list=[...gestaoActions(60),...(typeof pagActions==='function'?pagActions(7):[])].sort((a,b)=>a.date.localeCompare(b.date));
   if(!list.length) return '';
   const more=(S.gaMore||0)+8;
   return `<section class="db-panel ga-panel">
-    <header class="db-panel-head"><div><h2>Próximas ações</h2><div class="sh-muted">Prazos de aviso prévio, reajustes e documentos de fornecedor nos próximos 60 dias.</div></div></header>
+    <header class="db-panel-head"><div><h2>Próximas ações</h2><div class="sh-muted">Pagamentos em atraso ou da próxima semana, prazos de aviso prévio, reajustes e documentos de fornecedor.</div></div></header>
     <div class="db-list">${list.slice(0,more).map(x=>`<button class="db-row" onclick="${x.go}">
       <span class="ga-kind ${x.kind}">${G_KIND[x.kind]}</span>
       <span class="db-row-main"><span class="db-row-name">${esc(x.title)}</span><span class="db-row-sub">${esc(x.sub)}</span></span>

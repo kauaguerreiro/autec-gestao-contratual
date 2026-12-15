@@ -242,7 +242,7 @@ describe('Autec API 2.0', () => {
     assert.ok(!dbBytes.includes('Controle Planilha Sigilosa'));
   });
 
-  it('guarda a gestão do contrato: documentos do fornecedor, renovação, mudanças da planilha e ligação ao OneDrive', async () => {
+  it('guarda a gestão do contrato: documentos do fornecedor, renovação, pagamentos, histórico, mudanças da planilha e ligação ao OneDrive', async () => {
     const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
     const mine = (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.kind === 'personal');
     const sheet = { id: 'sh_g', name: 'Controle', cols: ['Nº', 'Fornecedor', 'Fim'], rows: [['G1', 'Fornecedor G', '01/01/2030']], map: { numero: 0, fornecedor: 1, fim: 2 },
@@ -250,7 +250,9 @@ describe('Autec API 2.0', () => {
       lastChange: { at: new Date().toISOString(), added: ['G1 · Fornecedor G'], removed: [], changed: [{ key: 'G1', field: 'Fim', from: '01/01/2029', to: '01/01/2030' }] },
       source: { kind: 'graph', url: 'https://empresa.sharepoint.com/:x:/s/j/abc', syncedAt: new Date().toISOString() } };
     const body = { rev: mine.rev, folders: [{ id: 'f_plan', name: 'Planilhas', children: [] }], alerts: {}, sheets: { f_plan: [sheet] },
-      files: { root: [], f_plan: [{ id: 'doc_g', name: 'Contrato G', contractType: 'Principal', endDate: day(40), noticeDays: 30, renewal: { status: 'renovar', owner: 'Bia' } }] },
+      files: { root: [], f_plan: [{ id: 'doc_g', name: 'Contrato G', contractType: 'Principal', endDate: day(40), noticeDays: 30, renewal: { status: 'renovar', owner: 'Bia' },
+        payments: { '2026-12': { paid: true, at: '2026-12-10', amount: 5380, nf: '1234' } }, history: [{ id: 'hx1', date: '2026-11-20', text: 'Proposta enviada', by: 'Bia' }] },
+        { id: 'doc_g2', name: 'Aditivo G', contractType: 'Aditivo', parentId: 'doc_g', linkManual: true }] },
       vendors: { f_plan: { '11222333000144': { name: 'Fornecedor G', docs: [{ id: 'vd1', type: 'CNDT Trabalhista', valid: day(12) }] } }, f_sumiu: { '1': { docs: [] } } } };
     assert.equal((await bia.call('PUT', `/spaces/${mine.id}`, body)).status, 200);
     const back = (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.id === mine.id).data;
@@ -262,6 +264,9 @@ describe('Autec API 2.0', () => {
     assert.equal(sh.source.kind, 'graph');
     assert.equal(back.files.f_plan[0].noticeDays, 30);
     assert.equal(back.files.f_plan[0].renewal.status, 'renovar');
+    assert.equal(back.files.f_plan[0].payments['2026-12'].amount, 5380, 'pagamentos guardados');
+    assert.equal(back.files.f_plan[0].history[0].text, 'Proposta enviada', 'registros do histórico guardados');
+    assert.equal(back.files.f_plan[1].linkManual, true, 'ligação feita à mão guardada');
     const bad = { ...body, rev: (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.id === mine.id).rev, sheets: { f_plan: [{ ...sheet, source: { kind: 'graph', url: 'nao-e-link' } }] } };
     assert.equal((await bia.call('PUT', `/spaces/${mine.id}`, bad)).status, 400, 'link do OneDrive precisa ser um endereço válido');
   });
