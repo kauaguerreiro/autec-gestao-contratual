@@ -365,7 +365,9 @@ function renderPlanilhas(el){
       </div>`:`<div class="db-empty sh-home-empty">${can?'Importe a planilha de controle da empresa (Excel ou CSV). O Autec monta o painel e confere cada linha com os contratos do espaço.':'Crie um espaço primeiro. A planilha fica ligada a ele.'}
         ${can?`<button class="btn-save" onclick="openSheetImport()">Importar planilha</button>`:`<button class="btn-save" onclick="openNewFolderModal()">Criar espaço</button>`}</div>`}
     </section>`;
-  el.innerHTML=`${P.hero}${P.drill}${P.onboarding}${sheetsPanel}<div class="db-grid">${P.attnPanel}${P.unitsPanel}</div>${P.recentPanel}`;
+  const hs=list.find(x=>x.sh.id===S.homeSheet)||list[0];
+  const homePanel=hs?shTopHtml(hs.sh,hs.fid,true):'';
+  el.innerHTML=`${P.hero}${P.drill}${P.onboarding}${homePanel}${sheetsPanel}<div class="db-grid">${P.attnPanel}${P.unitsPanel}</div>${P.recentPanel}`;
 }
 const SH_ICON='<svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="1.5" fill="#fff" stroke="#9AADC6"/><path d="M2.5 7.5h15M2.5 12h15M8 3v14" stroke="#9AADC6"/></svg>';
 
@@ -439,6 +441,42 @@ function shTerm(sh,row,st){
 const shInitials=n=>String(n||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 const SH_RANK={vencido:0,vencendo:1,ativo:2,semprazo:3,encerrado:4};
 
+/** Filtros pelas colunas da planilha e números. Aparece na planilha e na tela inicial do Painel de controle. */
+function shTopHtml(sh,fid,home){
+  const {links}=shCheck(sh,fid);
+  const sts=sh.rows.map(r=>shRowStatus(sh,r,fid));
+  const facets=shFacets(sh); shFacetVals={}; facets.forEach(f=>shFacetVals[f.i]=f.vals);
+  const F=S.shF=S.shF||{}; Object.keys(F).forEach(c=>{ if(!facets.some(f=>String(f.i)===String(c))) delete F[c]; });
+  const cell=(i,c)=>String(sh.rows[i][c]??'').trim()||SH_BLANK;
+  const base=sh.rows.map((r,i)=>i).filter(i=>Object.entries(F).every(([c,v])=>cell(i,c)===v));
+  const nF=Object.keys(F).length, cnt=k=>base.filter(i=>sts[i]===k).length;
+  const vigor=cnt('ativo')+cnt('semprazo')+cnt('vencendo');
+  const valor=base.reduce((a,i)=>a+(['ativo','vencendo','semprazo'].includes(sts[i])?shValue(sh,sh.rows[i]).v:0),0);
+  const linked=base.filter(i=>links[i]).length;
+  const go=k=>home?`shKpi('${sh.id}','${k}')`:`shSet('shFilter','${k}')`;
+  const all=home?shAll():[];
+  const head=home
+    ?`<div><h2>Painel da planilha</h2><div class="sh-muted">${all.length>1?`<select class="sh-pick" onchange="S.homeSheet=this.value;S.shF={};renderWorkspace()">${all.map(x=>`<option value="${x.sh.id}" ${x.sh.id===sh.id?'selected':''}>${esc(x.sh.name)} · ${esc(shFolderName(x.fid))}</option>`).join('')}</select>`:`${esc(sh.name)} · ${esc(shFolderName(fid))}`}</div></div>
+      <span class="ex-spacer"></span>${nF?`<button class="sh-clear" onclick="shClearFacets()">Limpar filtros</button>`:''}<button class="db-link" onclick="shKpi('${sh.id}','all')">Ver contratos</button>`
+    :`<div><h2>Painel</h2><div class="sh-muted">Filtre pelas colunas da sua planilha. Os números e os contratos abaixo seguem o filtro.</div></div>
+      ${nF||S.shFilter&&S.shFilter!=='all'||S.shQuery?`<button class="sh-clear" onclick="shClearFacets()">Limpar filtros</button>`:''}`;
+  const panel=facets.length?`<div class="sh-filters">${facets.map(f=>`<label class="sh-filter ${F[f.i]!==undefined?'on':''}"><span>${esc(f.title)}</span>
+        <select onchange="shFacetPick(${f.i},this.value===''?-1:+this.value)"><option value="">Todos</option>${f.vals.map((v,idx)=>`<option value="${idx}" ${F[f.i]===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`).join('')}</div>`:'';
+  const pills=nF?`<div class="sh-active">Mostrando <strong>${base.length}</strong> de ${sh.rows.length} contratos · ${Object.entries(F).map(([c,v])=>`<button class="sh-pill" onclick="shFacetPick(${c},-1)">${esc(sh.cols[c])}: <strong>${esc(v)}</strong> <span aria-hidden="true">×</span></button>`).join('')}</div>`:'';
+  const kpis=`<div class="kpi-strip sh-kpis">
+      <button class="kpi-card" onclick="${go('vigor')}"><div class="kpi-value">${vigor}</div><div class="kpi-label">Em vigor</div></button>
+      <button class="kpi-card" onclick="${go('vencendo')}"><div class="kpi-value" style="color:${cnt('vencendo')?'var(--amber)':''}">${cnt('vencendo')}</div><div class="kpi-label">Vencendo em ${alertDaysFor(fid)} dias</div></button>
+      <button class="kpi-card" onclick="${go('vencido')}"><div class="kpi-value" style="color:${cnt('vencido')?'var(--red)':''}">${cnt('vencido')}</div><div class="kpi-label">Vencidos</div></button>
+      <button class="kpi-card" onclick="${go('encerrado')}"><div class="kpi-value">${cnt('encerrado')}</div><div class="kpi-label">Encerrados</div></button>
+      <div class="kpi-card"><div class="kpi-value">${sh.map.valor>=0?brlShort(valor):'—'}</div><div class="kpi-label">Valor mensal em vigor</div></div>
+      <div class="kpi-card"><div class="kpi-value">${linked}<span class="sh-of"> de ${base.length}</span></div><div class="kpi-label">Com contrato no Autec</div></div>
+    </div>`;
+  if(home) return `<section class="db-panel sh-panel sh-home-panel"><div class="db-panel-head">${head}</div>${panel}${pills?`<div class="sh-home-pills">${pills}</div>`:''}<div class="sh-home-kpis">${kpis}</div></section>`;
+  return `${facets.length?`<section class="db-panel sh-panel"><div class="db-panel-head">${head}</div>${panel}</section>`:''}${pills}${kpis}`;
+}
+/** Da tela inicial para a planilha, mantendo os filtros escolhidos. */
+function shKpi(id,k){ const F=S.shF; openSheet(id); S.shF=F||{}; S.shFilter=k; renderWorkspace(); }
+
 function renderSheetPanel(el,sh,fid){
   const {links,issues}=shCheck(sh,fid);
   const can=canEditFolder(fid);
@@ -458,13 +496,6 @@ function renderSheetPanel(el,sh,fid){
   const diff=issues.filter(x=>x.kind==='diff'&&inBase.has(x.row)), missing=issues.filter(x=>x.kind==='missing'&&inBase.has(x.row)), extra=issues.filter(x=>x.kind==='extra');
   const linked=base.filter(i=>links[i]).length;
 
-  // ── painel: filtros + distribuição ──
-  const panel=facets.length?`<section class="db-panel sh-panel">
-      <div class="db-panel-head"><div><h2>Painel</h2><div class="sh-muted">Filtre pelas colunas da sua planilha. Os números e os contratos abaixo seguem o filtro.</div></div>
-        ${nF||S.shFilter&&S.shFilter!=='all'||S.shQuery?`<button class="sh-clear" onclick="shClearFacets()">Limpar filtros</button>`:''}</div>
-      <div class="sh-filters">${facets.map(f=>`<label class="sh-filter ${F[f.i]!==undefined?'on':''}"><span>${esc(f.title)}</span>
-        <select onchange="shFacetPick(${f.i},this.value===''?-1:+this.value)"><option value="">Todos</option>${f.vals.map((v,idx)=>`<option value="${idx}" ${F[f.i]===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`).join('')}</div>
-    </section>`:'';
   // ── conferência por linha ──
   const confOf=i=>rowIssues[i]?.some(x=>x.kind==='diff')?'diff':links[i]?'linked':(sts[i]==='encerrado'?null:'missing');
   const nDiff=base.filter(i=>confOf(i)==='diff').length, nMiss=base.filter(i=>confOf(i)==='missing').length, nLink=base.filter(i=>confOf(i)==='linked').length;
@@ -513,16 +544,7 @@ function renderSheetPanel(el,sh,fid){
         <button class="tb-btn tb-btn-primary" onclick="exportSheet('${sh.id}')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2.5V11M4.5 7.5L8 11l3.5-3.5M2.5 13.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Exportar Excel</span></button>
       </div>
     </div>
-    ${panel}
-    ${nF?`<div class="sh-active">Mostrando <strong>${base.length}</strong> de ${sh.rows.length} contratos · ${Object.entries(F).map(([c,v])=>`<button class="sh-pill" onclick="shFacetPick(${c},-1)">${esc(sh.cols[c])}: <strong>${esc(v)}</strong> <span aria-hidden="true">×</span></button>`).join('')}</div>`:''}
-    <div class="kpi-strip sh-kpis">
-      <button class="kpi-card" onclick="shSet('shFilter','vigor')"><div class="kpi-value">${vigor}</div><div class="kpi-label">Em vigor</div></button>
-      <button class="kpi-card" onclick="shSet('shFilter','vencendo')"><div class="kpi-value" style="color:${cnt('vencendo')?'var(--amber)':''}">${cnt('vencendo')}</div><div class="kpi-label">Vencendo em ${alertDaysFor(fid)} dias</div></button>
-      <button class="kpi-card" onclick="shSet('shFilter','vencido')"><div class="kpi-value" style="color:${cnt('vencido')?'var(--red)':''}">${cnt('vencido')}</div><div class="kpi-label">Vencidos</div></button>
-      <button class="kpi-card" onclick="shSet('shFilter','encerrado')"><div class="kpi-value">${cnt('encerrado')}</div><div class="kpi-label">Encerrados</div></button>
-      <div class="kpi-card"><div class="kpi-value">${sh.map.valor>=0?brlShort(base.reduce((a,i)=>a+(['ativo','vencendo','semprazo'].includes(sts[i])?vals[i].v:0),0)):'—'}</div><div class="kpi-label">Valor mensal em vigor</div></div>
-      <div class="kpi-card"><div class="kpi-value">${linked}<span class="sh-of"> de ${base.length}</span></div><div class="kpi-label">Com contrato no Autec</div></div>
-    </div>
+    ${shTopHtml(sh,fid,false)}
 
     <section class="db-panel sh-list-panel">
       <div class="sh-tools2">
