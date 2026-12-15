@@ -47,12 +47,13 @@ function msErrText(e){
 }
 
 // ── na importação ──
+/** Só aparece quando a entrada com a Microsoft está configurada; sem ela o Autec não depende da Microsoft. */
 function shLinkBlock(){
-  const ok=!!oauthCfg().microsoft;
+  if(!oauthCfg().microsoft) return '';
   return `<div class="od">
     <div class="modal-label">Ou ligue a um arquivo do OneDrive / SharePoint</div>
-    <div class="od-row"><input class="modal-input" id="odUrl" placeholder="Cole o link de compartilhamento do Excel" ${ok?'':'disabled'}><button class="btn-ghost" id="odBtn" onclick="shFromLink()" ${ok?'':'disabled'}>Ligar</button></div>
-    <div class="od-note">${ok?'A planilha se atualiza sozinha a partir do arquivo, sem importar de novo.':'Disponível depois que a TI configurar a entrada com a Microsoft (Azure, permissão Files.Read.All).'}</div>
+    <div class="od-row"><input class="modal-input" id="odUrl" placeholder="Cole o link de compartilhamento do Excel"><button class="btn-ghost" id="odBtn" onclick="shFromLink()">Ligar</button></div>
+    <div class="od-note">A planilha se atualiza sozinha a partir do arquivo, sem importar de novo.</div>
   </div>`;
 }
 async function shFromLink(){
