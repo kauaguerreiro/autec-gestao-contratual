@@ -238,6 +238,7 @@ function updateExpiringCount(){
 //  BREADCRUMB
 // ══════════════════════════════════════════════
 function renderBreadcrumb(){
+  const nb=document.querySelector('#tbNewFolder span'); if(nb) nb.textContent=newFolderLabel();
   const el=document.getElementById('breadcrumb');
   const titles={dashboard:'Visão geral',vencimentos:'Vencimentos',relatorios:'Relatórios',search:'Resultados da busca',files:'Todos os arquivos'};
   if(S.view==='files'||S.view==='folder'){el.innerHTML=`<span class="bc-item last">Arquivos</span>`; return;}
@@ -272,8 +273,8 @@ function renderWorkspace(){
 function pageHead(){
   const hoje=new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'});
   let t='',sub='';
-  if(S.view==='dashboard'){t='Visão geral'; sub='Panorama consolidado da carteira de contratos.';}
-  else if(S.view==='vencimentos'){t='Vencimentos'; sub='Acompanhamento de prazos e janelas de alerta.';}
+  if(S.view==='dashboard'){t='Visão geral'; sub='Resumo dos contratos.';}
+  else if(S.view==='vencimentos'){t='Vencimentos'; sub='Prazos e alertas de vencimento.';}
   else if(S.view==='relatorios'){t='Relatórios'; sub='Carteira por unidade, região e fornecedor: contratos ativos, vencidos e encerrados.';}
   else if(S.view==='search'){t='Resultados da busca'; sub='Contratos que correspondem ao termo pesquisado.';}
   else { const f=findFolder(S.folder); const p=(getFolderPath(S.folder)||[]).slice(0,-1).map(n=>n.name).join(' / ');

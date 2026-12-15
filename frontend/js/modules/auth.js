@@ -265,8 +265,8 @@ function showPendingApproval(name){
       <div class="auth-success-icon" style="background:rgba(217,119,6,.12);color:var(--amber)">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </div>
-      <div style="font-size:17px;font-weight:700;color:var(--t1)">Conta criada — aguardando aprovação</div>
-      <div style="font-size:13px;color:var(--t3);line-height:1.6">${name?esc(name.split(' ')[0])+', s':'S'}eu acesso será liberado assim que um administrador aprovar o cadastro. Por segurança, ninguém entra sem essa confirmação.</div>
+      <div style="font-size:17px;font-weight:700;color:var(--t1)">Conta criada. Aguardando aprovação.</div>
+      <div style="font-size:13px;color:var(--t3);line-height:1.6">${name?esc(name.split(' ')[0])+', s':'S'}eu acesso será liberado assim que um administrador aprovar o cadastro.</div>
       <button class="auth-btn" style="margin-top:14px" onclick="switchTab('login')">Voltar ao login</button>
     </div>`;
 }
@@ -344,14 +344,14 @@ function doRegister(){
         <div class="auth-success-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L19 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <div style="font-size:17px;font-weight:700;color:var(--t1)">Conta criada com sucesso!</div>
+        <div style="font-size:17px;font-weight:700;color:var(--t1)">Conta criada</div>
         <div style="font-size:13px;color:var(--t3)">Bem-vindo ao Autec, <strong style="color:var(--gold2)">${esc(name.split(' ')[0])}</strong></div>
       </div>`;
     setTimeout(()=>enterApp(newUser), 1200);
   };
 
   if(API.online){
-    if(btn){btn.disabled=true; btn.textContent='Criando conta...';}
+    if(btn){btn.disabled=true; btn.textContent='Criando conta…';}
     API.register(name,email,pass).then(u=>u&&u.pending?(showPendingApproval(name),null):afterServerLogin(u,true).then(showSuccess)).catch(e=>{
       if(btn){btn.disabled=false; btn.textContent='Criar conta';}
       if(e.status===409){fieldErr('rg_email_err','Este e-mail já está cadastrado'); setInputState('rg_email','error');}
@@ -365,7 +365,7 @@ function doRegister(){
   if(users.find(u=>u.email===email)){
     fieldErr('rg_email_err','Este e-mail já está cadastrado'); setInputState('rg_email','error'); return;
   }
-  if(btn){btn.disabled=true; btn.textContent='Criando conta...';}
+  if(btn){btn.disabled=true; btn.textContent='Criando conta…';}
   (async()=>{
     const initials=name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
     const newUser={id:'u_'+Date.now(), name, email, role:'Usuário', initials, createdAt:new Date().toISOString()};
@@ -491,15 +491,15 @@ function showLegal(kind){
   // Texto-base: deve ser revisado pelo jurídico / encarregado de dados (DPO) antes do uso oficial.
   const termos=`<h4>1. Objeto</h4>O Autec é uma plataforma interna de organização e gestão de contratos. Ao criar uma conta, você concorda com estes termos.
     <h4>2. Conta e acesso</h4>A conta é pessoal e intransferível e deve usar o e-mail corporativo. Você é responsável por manter a senha em sigilo. Novas contas são liberadas por um administrador.
-    <h4>3. Sigilo dos contratos</h4>Os contratos que você envia são privados. Só têm acesso as pessoas com quem você compartilhar uma pasta, no nível escolhido (leitor ou editor). Compartilhe somente com quem precisa do acesso para o trabalho.
+    <h4>3. Sigilo dos contratos</h4>Os contratos que você envia são privados. Só têm acesso as pessoas com quem você compartilhar um espaço, no nível escolhido (leitor ou editor). Compartilhe somente com quem precisa do acesso para o trabalho.
     <h4>4. Uso adequado</h4>É proibido enviar documentos sem relação com a atividade da empresa ou sobre os quais você não tenha direito de uso.
     <h4>5. Leitura por IA</h4>Os dados extraídos automaticamente devem ser conferidos antes de qualquer decisão.
     <h4>6. Registro de atividades</h4>Acessos, envios, compartilhamentos e downloads ficam registrados para fins de segurança e auditoria.
     <h4>7. Alterações</h4>Estes termos podem ser atualizados; quando isso acontecer, você será convidado a aceitar a nova versão.`;
   const priv=API.online?`<h4>1. Dados tratados</h4>Nome, e-mail corporativo, registros de acesso (data, hora, IP e ação) e os contratos e seus dados (partes, CNPJ/CPF, valores, datas), que podem conter dados pessoais de terceiros.
     <h4>2. Finalidade e base legal</h4>Gestão contratual da empresa e segurança da informação (LGPD, art. 7º, incisos II, V e IX). Os dados não são usados para outra finalidade.
-    <h4>3. Quem acessa</h4>Somente você e as pessoas com quem você compartilhar uma pasta. Administradores gerenciam contas, mas não acessam o conteúdo dos contratos; quando uma conta é desativada, os arquivos dela podem ser transferidos para outra pessoa, com registro em auditoria.
-    <h4>4. Segurança</h4>Conexão criptografada (HTTPS). Contratos, nomes de pastas e arquivos são guardados criptografados (AES-256). Senhas são armazenadas com hash (bcrypt). Sessões expiram e podem ser encerradas em todos os aparelhos.
+    <h4>3. Quem acessa</h4>Somente você e as pessoas com quem você compartilhar um espaço. Administradores gerenciam contas, mas não acessam o conteúdo dos contratos; quando uma conta é desativada, os arquivos dela podem ser transferidos para outra pessoa, com registro em auditoria.
+    <h4>4. Segurança</h4>Conexão criptografada (HTTPS). Contratos, nomes de espaços, pastas e arquivos são guardados criptografados (AES-256). Senhas são armazenadas com hash (bcrypt). Sessões expiram e podem ser encerradas em todos os aparelhos.
     <h4>5. Leitura por IA</h4>Quando a leitura automática está ativa, o arquivo do contrato é enviado à Anthropic (fornecedora do Claude), apenas para extrair os dados, conforme o contrato de serviço entre a empresa e o fornecedor.
     <h4>6. Retenção</h4>Os contratos ficam guardados enquanto forem necessários à empresa ou exigidos por lei. Os registros de acesso são mantidos pelo prazo definido pela empresa (padrão: 5 anos).
     <h4>7. Seus direitos</h4>Você pode baixar seus dados em <b>Minha conta › Baixar meus dados</b> e pedir correção ou exclusão ao encarregado de dados (DPO) da empresa.
@@ -562,7 +562,7 @@ function doForgot(){
   if(!user){fieldErr('fp_err','Nenhuma conta encontrada com este e-mail neste navegador'); setInputState('fp_email','error'); return;}
   fpEmail=email;
   if(!user.hash){ // conta criada pelo Google/Microsoft: não tem senha para redefinir
-    fieldErr('fp_err',`Esta conta entra com ${esc(user.provider||'Google ou Microsoft')} — use o botão do provedor.`); return;
+    fieldErr('fp_err',`Esta conta entra com ${esc(user.provider||'Google ou Microsoft')}. Use o botão do provedor.`); return;
   }
   document.getElementById('authFormArea').innerHTML=`
     <div style="font-size:19px;font-weight:700;color:var(--t1);margin-bottom:4px">Nova senha</div>
@@ -606,13 +606,13 @@ async function doResetPass(){
   if(!document.getElementById('fp_ack')?.checked){fieldErr('fp_ack_err','Confirme que entende que os dados serão apagados'); return;}
   const users=getUsers(); const u=users.find(x=>x.email===email);
   if(!u){switchTab('login'); return;}
-  const btn=document.getElementById('fp_btn'); if(btn){btn.disabled=true; btn.textContent='Redefinindo...';}
+  const btn=document.getElementById('fp_btn'); if(btn){btn.disabled=true; btn.textContent='Redefinindo…';}
   wipeLocalUserData(u.id);
   await setUserPassword(u,pass); saveUsers(users);
   fpEmail='';
   switchTab('login');
   setTimeout(()=>{const i=document.getElementById('li_email'); if(i) i.value=email; document.getElementById('li_pass')?.focus();},60);
-  showToast('Senha redefinida e dados da conta apagados — faça login com a nova senha','var(--green)');
+  showToast('Senha redefinida e dados da conta apagados. Entre com a nova senha.','var(--green)');
 }
 
 // ── ENTER APP ──
@@ -651,18 +651,17 @@ function playWelcome(user){
   const pend=allFilesList().filter(f=>f.hasBlob&&f.processing==='pending').length;
   const first=(user.name||'').split(' ')[0];
   const steps=[
-    ['Validando acesso','Seguro'],
     ['Carregando carteira',`${n} contrato${n!==1?'s':''}`],
     ['Verificando vencimentos',venc||soon?[venc?`${venc} vencido${venc>1?'s':''}`:'',soon?`${soon} vencendo`:''].filter(Boolean).join(' · '):'Tudo em dia'],
-    ['Preparando seu painel',pend?`${pend} para leitura da IA`:'Pronto']
+    ['Abrindo o painel',pend?`${pend} para leitura da IA`:'Pronto']
   ];
   const ov=document.createElement('div');
   ov.className='welcome'; ov.style.width=from;
   ov.innerHTML=`<div class="boot-lines" aria-hidden="true"></div>
     <div class="wl-inner">
-      ${document.querySelector('.boot-mark')?'':''}<div class="wl-mark">${document.querySelector('.auth-aside .brand-mark')?.outerHTML||''}</div>
+      <div class="wl-mark">${document.querySelector('.auth-aside .brand-mark')?.outerHTML||''}</div>
       <h1 class="wl-hello">Olá, ${esc(first)}</h1>
-      <p class="wl-sub">Preparando seu ambiente de gestão contratual</p>
+      <p class="wl-sub">Carregando seus contratos</p>
       <ul class="wl-steps">${steps.map(([t,r])=>`<li><span class="wl-ico"><span class="wl-spin"></span><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="wl-t">${t}</span><b class="wl-r">${esc(r)}</b></li>`).join('')}</ul>
     </div>`;
   document.body.appendChild(ov);

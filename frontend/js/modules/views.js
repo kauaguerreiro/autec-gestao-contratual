@@ -35,8 +35,8 @@ function renderVencimentos(el){
     <div class="sec-header"><div class="sec-title">Encerrados por distrato</div></div>
     <div id="vencExpired"></div>`;
   renderContractTable(overdue,document.getElementById('vencOverdue'),{sortFn:(a,b)=>byDate(b,a),emptyTitle:'Nenhum contrato vencido',emptySub:'Todos os contratos com prazo vencido têm distrato registrado.'});
-  renderContractTable(expiring,document.getElementById('vencExpiring'),{sortFn:byDate,emptyTitle:'Nenhum contrato vencendo',emptySub:`Nenhum contrato vence nos próximos ${g} dias (ou na janela de alerta do espaço).`});
-  renderContractTable(upcoming,document.getElementById('vencUpcoming'),{sortFn:byDate,emptyTitle:'Nada por aqui',emptySub:'Nenhum contrato com vencimento futuro fora da janela de alerta.'});
+  renderContractTable(expiring,document.getElementById('vencExpiring'),{sortFn:byDate,emptyTitle:'Nenhum contrato vencendo',emptySub:`Nenhum contrato vence nos próximos ${g} dias.`});
+  renderContractTable(upcoming,document.getElementById('vencUpcoming'),{sortFn:byDate,emptyTitle:'Nenhum vencimento futuro',emptySub:'Contratos com término depois da janela de alerta aparecem aqui.'});
   renderContractTable(expired,document.getElementById('vencExpired'),{sortFn:(a,b)=>byDate(b,a),emptyTitle:'Nenhum contrato encerrado',emptySub:'Contratos só aparecem aqui quando há um distrato ou resilição vinculado.'});
 }
 
@@ -153,20 +153,20 @@ function renderRelatorios(el){
   el.innerHTML=`
   <section class="rx-hero">
     <div class="rx-top">
-      <div><h1 class="rx-title">Relatórios</h1><p class="rx-sub">Inteligência da carteira · <b>${esc(unitName)}</b></p></div>
-      <div class="rx-live"><span class="rx-pulse"></span>Dados atualizados · ${nowTxt}</div>
+      <div><h1 class="rx-title">Relatórios</h1><p class="rx-sub"><b>${esc(unitName)}</b></p></div>
+      <div class="rx-live">Atualizado em ${nowTxt}</div>
     </div>
     <div class="rx-filters">
       ${sel(1,'Todas as unidades')}${sel(2,'Todas as regiões')}${sel(3,'Todos os fornecedores')}
       <label class="rx-f"><span>Agrupar por</span><select onchange="S.rep.by=+this.value;renderWorkspace()">${LV.map((n,i)=>`<option value="${i+1}" ${byLv===i+1?'selected':''}>${n}</option>`).join('')}</select></label>
       ${deepest?`<button class="rx-ghost" onclick="S.rep={n1:'',n2:'',n3:'',by:0};renderWorkspace()">Limpar filtros</button>`:''}
       <span class="ex-spacer"></span>
-      <button class="rx-export" onclick="exportCSV(repFiles(),'autec-relatorio-'+todayISO()+'.csv')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2.5V11M4.5 7.5L8 11l3.5-3.5M2.5 13.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Exportar CSV</button>
+      <button class="rx-export" onclick="exportReport(repFiles(),'autec-relatorio-'+todayISO()+'.xlsx',[S.rep.n1,S.rep.n2,S.rep.n3].filter(Boolean).join(' / ')||'Todos os espaços')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2.5V11M4.5 7.5L8 11l3.5-3.5M2.5 13.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Exportar Excel</button>
     </div>
     <div class="rx-kpis">
       <div class="rx-gauge-card">
         ${gauge}
-        <div class="rx-gauge-txt"><span class="rx-gauge-l">Índice de regularidade</span><span class="rx-gauge-tag" style="color:${tone(lidos?regular:null)}">${!lidos?'Sem dados':regular>=80?'Carteira saudável':regular>=50?'Atenção':'Crítico'}</span><span class="rx-kpi-s">${lidos?'Contratos em dia ou formalmente encerrados':'Nenhum contrato lido'}</span></div>
+        <div class="rx-gauge-txt"><span class="rx-gauge-l">Índice de regularidade</span><span class="rx-gauge-tag" style="color:${tone(lidos?regular:null)}">${!lidos?'Sem dados':regular>=80?'Regular':regular>=50?'Atenção':'Irregular'}</span><span class="rx-kpi-s">${lidos?'Contratos em dia ou formalmente encerrados':'Nenhum contrato lido'}</span></div>
       </div>
       ${kpi('Contratos',total,`${naolidos.length?naolidos.length+' não lidos':'Todos lidos pela IA'}`,'#9DBDEA')}
       ${kpi('Ativos',ativos.length,`${sumV(ativos)?brlShort(sumV(ativos))+'/mês':'Valor não informado'}${vencendo.length?' · '+vencendo.length+' vencendo':''}`,'#3DBB7F',"goVencimentos()")}
@@ -290,15 +290,15 @@ function openNewFolderModal(){
   const ov=document.createElement('div');
   ov.id='lxModal'; ov.className='modal-overlay';
   const cf=curFolderId();
-  const loc=cf&&cf!=='root'?findFolder(cf).name:'Todos os arquivos';
+  const top=!cf||cf==='root';
   ov.innerHTML=`<div class="modal">
-    <div class="modal-title">Nova pasta</div>
-    <div class="modal-sub">Será criada em: <strong style="color:var(--t2)">${esc(loc)}</strong></div>
-    <div class="modal-label">Nome da pasta</div>
-    <input class="modal-input" id="lxFolderName" placeholder="Ex: Contratos 2026" autofocus
+    <div class="modal-title">${top?'Novo espaço':'Nova pasta'}</div>
+    ${top?'':`<div class="modal-sub">Dentro de <strong style="color:var(--t2)">${esc(findFolder(cf).name)}</strong></div>`}
+    <div class="modal-label">${top?'Nome do espaço':'Nome da pasta'}</div>
+    <input class="modal-input" id="lxFolderName" placeholder="Ex.: Contratos 2026" autofocus
       onkeydown="if(event.key==='Enter')doCreateFolder();if(event.key==='Escape')closeModal()">
     <div class="modal-actions">
-      <button class="btn-save" style="flex:1;padding:9px" onclick="doCreateFolder()">Criar pasta</button>
+      <button class="btn-save" style="flex:1;padding:9px" onclick="doCreateFolder()">${top?'Criar espaço':'Criar pasta'}</button>
       <button class="btn-ghost" style="padding:9px 16px" onclick="closeModal()">Cancelar</button>
     </div>
   </div>`;
@@ -306,6 +306,8 @@ function openNewFolderModal(){
   document.body.appendChild(ov);
   setTimeout(()=>document.getElementById('lxFolderName')?.focus(),50);
 }
+/** Rótulo do botão de criar: no nível de cima é um espaço; dentro dele, uma pasta. */
+function newFolderLabel(){const cf=curFolderId(); return cf&&cf!=='root'?'Nova pasta':'Novo espaço';}
 function closeModal(){const m=document.getElementById('lxModal'); if(m) m.remove();}
 function doCreateFolder(){
   const name=(document.getElementById('lxFolderName')?.value||'').trim();
@@ -316,8 +318,8 @@ function doCreateFolder(){
   const cf=curFolderId();
   const p=cf&&cf!=='root'?findFolder(cf):null;
   const siblings=p?(p.children=p.children||[]):DATA.folders;
-  if(siblings.some(x=>x.name.toLowerCase()===name.toLowerCase())){showToast('Já existe uma pasta com esse nome aqui','var(--red)'); document.getElementById('lxFolderName')?.select(); return;}
+  if(siblings.some(x=>x.name.toLowerCase()===name.toLowerCase())){showToast(p?'Já existe uma pasta com esse nome aqui':'Já existe um espaço com esse nome','var(--red)'); document.getElementById('lxFolderName')?.select(); return;}
   siblings.push(nf); if(p) S.expandedFolders.add(p.id);
   saveData(); closeModal(); refreshAll();
-  showToast(`Pasta "${name}" criada`,'var(--green)');
+  showToast(p?`Pasta "${name}" criada`:`Espaço "${name}" criado`,'var(--green)');
 }

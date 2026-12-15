@@ -9,7 +9,7 @@ function setAICfg(c){try{LS.setItem(AI_KEY,JSON.stringify(c));}catch(e){}}
 /** A leitura por IA está pronta para uso? (servidor com chave, ou chave salva neste navegador) */
 function aiAvailable(){ return API.online?!!API.ai:!!getAICfg().key; }
 function noKeyError(){
-  const e=new Error(API.online?'A leitura por IA não está configurada no servidor':'A leitura por IA ainda não foi configurada — informe a chave da API da Anthropic');
+  const e=new Error(API.online?'A leitura por IA não está configurada no servidor':'A leitura por IA não está configurada. Informe a chave da API da Anthropic.');
   e.code='nokey'; return e;
 }
 
@@ -358,13 +358,13 @@ function openAISettings(reason){
   if(API.online) return openServerAIInfo(reason);
   const c=getAICfg();
   makeModal(`<div class="modal" style="width:min(500px,94vw)">
-    <div class="modal-title">Integração com IA</div>
+    <div class="modal-title">Leitura por IA</div>
     <div class="modal-sub">A leitura automática dos contratos usa o Claude, da Anthropic. ${reason?`<br><strong style="color:var(--red)">${esc(reason)}.</strong>`:''}</div>
     <div class="modal-label">Chave de API da Anthropic</div>
     <input class="modal-input" id="ai_key" type="password" autocomplete="off" placeholder="sk-ant-..." value="${esc(c.key||'')}">
     <div class="modal-label">Modelo</div>
     <input class="modal-input" id="ai_model" value="${esc(c.model||AI_DEFAULT_MODEL)}">
-    <div style="font-size:12px;color:var(--t3);line-height:1.55;margin:-6px 0 16px">A chave fica salva apenas neste navegador. Para uso em produção, o ideal é fazer essa chamada por um servidor da empresa, sem expor a chave no navegador.</div>
+    <div style="font-size:12px;color:var(--t3);line-height:1.55;margin:-6px 0 16px">A chave fica salva só neste navegador. Em produção, configure a chave no servidor.</div>
     <div class="modal-err" id="ai_err"></div>
     <div id="ai_ok" style="display:none;font-size:12.5px;color:var(--green);margin:-6px 0 12px">Conexão funcionando.</div>
     <div class="modal-actions">
@@ -378,7 +378,7 @@ function openAISettings(reason){
 /** No modo servidor a chave fica no back-end; aqui só mostramos o status. */
 function openServerAIInfo(reason){
   makeModal(`<div class="modal" style="width:min(480px,94vw)">
-    <div class="modal-title">Integração com IA</div>
+    <div class="modal-title">Leitura por IA</div>
     <div class="modal-sub">A leitura automática usa o Claude, da Anthropic. Neste ambiente a chave fica <strong>guardada no servidor</strong>, nunca no navegador.${reason?`<br><strong style="color:var(--red)">${esc(reason)}.</strong>`:''}</div>
     <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--b2);border-radius:var(--r8);margin-bottom:16px">
       <span style="width:9px;height:9px;border-radius:50%;background:${API.ai?'var(--green)':'var(--red)'}"></span>
@@ -395,7 +395,7 @@ function openServerAIInfo(reason){
 }
 async function testServerAI(){
   const btn=document.getElementById('ai_test'), err=document.getElementById('ai_err'), ok=document.getElementById('ai_ok');
-  err.style.display='none'; ok.style.display='none'; btn.disabled=true; btn.textContent='Testando...';
+  err.style.display='none'; ok.style.display='none'; btn.disabled=true; btn.textContent='Testando…';
   try{ await callClaude([{type:'text',text:'Responda apenas {"ok":true}'}],20); ok.style.display='block'; }
   catch(e){ err.textContent=e.message; err.style.display='block'; }
   finally{ btn.disabled=false; btn.textContent='Testar conexão'; }
@@ -404,7 +404,7 @@ function readAIForm(){return {key:(document.getElementById('ai_key')?.value||'')
 async function testAISettings(){
   const prev=getAICfg(); setAICfg(readAIForm());
   const btn=document.getElementById('ai_test'), err=document.getElementById('ai_err'), ok=document.getElementById('ai_ok');
-  err.style.display='none'; ok.style.display='none'; btn.disabled=true; btn.textContent='Testando...';
+  err.style.display='none'; ok.style.display='none'; btn.disabled=true; btn.textContent='Testando…';
   try{ await callClaude([{type:'text',text:'Responda apenas {"ok":true}'}],20); ok.style.display='block'; }
   catch(e){ err.textContent=e.message; err.style.display='block'; }
   finally{ setAICfg(prev); btn.disabled=false; btn.textContent='Testar conexão'; }

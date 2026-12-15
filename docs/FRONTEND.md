@@ -16,7 +16,8 @@ Os arquivos são scripts clássicos carregados em ordem pelo `index.html`. Funç
 | `modules/dashboard.js` | Tela **Visão geral** |
 | `modules/contracts.js` | Tabela de contratos, painel de detalhamento, arrastar e soltar, upload |
 | `modules/ai.js` | Leitura por IA: montagem do pedido, fila, padronização de pagamento e objeto |
-| `modules/documents.js` | Prévia do PDF, edição, exportação CSV, alertas, modais |
+| `modules/documents.js` | Prévia do PDF, edição, alertas, modais |
+| `modules/export.js` | Exportação de relatórios em Excel (.xlsx) com identidade visual — ExcelJS carregado sob demanda |
 | `modules/views.js` | Telas **Vencimentos**, **Relatórios** (painel analítico) e **Busca** |
 | `modules/explorer.js` | Explorador de pastas estilo OneDrive, mover/renomear/excluir |
 | `modules/auth.js` | Login, cadastro, sessão, abertura animada e boas-vindas |
