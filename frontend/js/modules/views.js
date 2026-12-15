@@ -260,8 +260,11 @@ function renderSearch(el){
       <div class="sec-title">${hits.length} resultado${hits.length!==1?'s':''} para “${esc(t)}”</div>
       <div class="sec-controls">${sortControls()}</div>
     </div>
-    <div id="contractTableContainer"></div>`;
-  renderContractTable(hits,document.getElementById('contractTableContainer'),{emptyTitle:'Nenhum contrato encontrado',emptySub:'Tente buscar por nome, parte, CNPJ ou responsável.'});
+    <div id="contractTableContainer"></div>
+    ${typeof ftResultsHtml==='function'?ftResultsHtml(t,new Set(hits.map(f=>f.id))):''}`;
+  const box=document.getElementById('contractTableContainer');
+  if(hits.length) renderContractTable(hits,box,{emptyTitle:'Nenhum contrato encontrado',emptySub:''});
+  else box.innerHTML='<div class="ft-none">Nenhum contrato com esse nome, parte, CNPJ ou responsável.</div>';
 }
 
 // ── NEW FOLDER MODAL ──
