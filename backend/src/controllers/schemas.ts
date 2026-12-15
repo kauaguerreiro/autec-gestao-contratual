@@ -45,11 +45,25 @@ const folderNode: z.ZodType<any> = z.lazy(() =>
   }).passthrough(),
 );
 
+/** Planilha de controle importada pelo usuário e ligada a uma pasta. */
+const sheetSchema = z.object({
+  id: z.string().regex(/^[\w.-]{1,80}$/),
+  name: z.string().max(200),
+  cols: z.array(z.string().max(200)).max(60),
+  rows: z.array(z.array(z.string().max(1000)).max(60)).max(5000),
+  map: z.record(z.number().int().min(-1).max(59)).default({}),
+  lines: z.array(z.number().int().min(0)).max(5000).optional(),
+  sheetName: z.string().max(200).optional(),
+  importedAt: z.string().max(40).optional(),
+  updatedAt: z.string().max(40).optional(),
+});
+
 export const spaceSaveSchema = z.object({
   rev: z.number().int().nonnegative(),
   folders: z.array(folderNode).max(5000),
   files: z.record(z.array(z.object({ id: z.string().regex(/^[\w.-]{1,120}$/), name: z.string().max(500) }).passthrough()).max(20000)),
   alerts: z.record(z.number()).default({}),
+  sheets: z.record(z.array(sheetSchema).max(50)).default({}),
 });
 
 export const shareFolderSchema = z.object({

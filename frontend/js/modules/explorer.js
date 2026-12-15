@@ -1,11 +1,11 @@
 /* Autec — Explorador de arquivos, pastas e edição */
 // ── EXPLORADOR DE ARQUIVOS (estilo OneDrive) ──
-const FOLDER_SVG=(w=22)=>`<svg width="${w}" height="${Math.round(w*.82)}" viewBox="0 0 24 20" fill="none" aria-hidden="true"><path d="M1 3.2C1 2 2 1 3.2 1h5.6c.6 0 1.1.2 1.5.6L12 3.3h8.8C22 3.3 23 4.3 23 5.5V7H1V3.2z" fill="#C98F1F"/><path d="M1 6.2h22v10.6c0 1.2-1 2.2-2.2 2.2H3.2C2 19 1 18 1 16.8V6.2z" fill="#F0BE4B"/><path d="M1 6.2h22v1H1z" fill="#FFF" opacity=".35"/></svg>`;
+const FOLDER_SVG=(w=22)=>`<svg width="${w}" height="${Math.round(w*.82)}" viewBox="0 0 24 20" fill="none" aria-hidden="true"><path d="M1 3.2C1 2 2 1 3.2 1h5.6c.6 0 1.1.2 1.5.6L12 3.3h8.8C22 3.3 23 4.3 23 5.5V7H1V3.2z" fill="#6E84A3"/><path d="M1 6.2h22v10.6c0 1.2-1 2.2-2.2 2.2H3.2C2 19 1 18 1 16.8V6.2z" fill="#9AADC6"/><path d="M1 6.2h22v1H1z" fill="#FFF" opacity=".3"/></svg>`;
 function FILE_SVG(type,w=22){
   const t=(type||'pdf').toLowerCase();
-  const map={pdf:['#B42318','PDF'],doc:['#2459A8','DOC'],docx:['#2459A8','DOC']};
+  const map={pdf:['#8C3A32','PDF'],doc:['#1F4F8A','DOC'],docx:['#1F4F8A','DOC']};
   const [c,l]=map[t]||['#667285',t.toUpperCase().slice(0,3)];
-  return `<svg width="${w}" height="${Math.round(w*1.2)}" viewBox="0 0 20 24" fill="none" aria-hidden="true"><path d="M3 1h9.5L18 6.5V21a2 2 0 01-2 2H3a2 2 0 01-2-2V3a2 2 0 012-2z" fill="#fff" stroke="#C3CAD4"/><path d="M12.5 1v5.5H18" stroke="#C3CAD4" fill="#EEF1F5"/><rect x="0" y="12" width="15" height="7" rx="1" fill="${c}"/><text x="7.5" y="17.4" text-anchor="middle" font-family="Arial,sans-serif" font-size="5" font-weight="700" fill="#fff">${l}</text></svg>`;
+  return `<svg width="${w}" height="${Math.round(w*1.2)}" viewBox="0 0 20 24" fill="none" aria-hidden="true"><path d="M3.5 1.5h9L18.5 7.5V20.5a2 2 0 01-2 2h-13a2 2 0 01-2-2v-17a2 2 0 012-2z" fill="#fff" stroke="#B9C2CE"/><path d="M12.5 1.5v6h6" stroke="#B9C2CE" fill="#F1F3F6"/><text x="10" y="18.6" text-anchor="middle" font-family="'IBM Plex Sans',sans-serif" font-size="5.2" font-weight="600" letter-spacing=".3" fill="${c}">${l}</text></svg>`;
 }
 const IC={
   plus:'<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',

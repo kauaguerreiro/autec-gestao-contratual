@@ -37,10 +37,10 @@ function renderDashboard(el){
   const todoTxt=todo.length?todo.join('; ').replace(/^./,c=>c.toUpperCase())+'.':'Nenhuma pendência de prazo no momento.';
 
   const SEG=[
-    {g:'ativo',lbl:'Ativos',col:'var(--green)',n:ativos.length,sub:ativos.length?`${sum(ativos)?brlShort(sum(ativos))+'/mês':'Valor mensal não informado'}${vencendo.length?` · ${vencendo.length} vencendo`:''}`:'Nenhum contrato ativo',act:"goFiles()"},
-    {g:'vencido',lbl:'Vencidos',col:'var(--red)',n:vencidos.length,sub:vencidos.length?'Sem distrato registrado':'Tudo em dia',act:"goVencimentos()"},
-    {g:'encerrado',lbl:'Encerrados',col:'#8A94A3',n:encerrados.length,sub:'Com distrato vinculado',act:"goVencimentos()"},
-    {g:'naolido',lbl:'Não lidos',col:'#C9D0D8',n:naolidos.length,sub:naolidos.length?'Aguardando leitura da IA':'Todos lidos',act:naolidos.length?"readAllPending('all')":"goFiles()"}
+    {g:'ativo',lbl:'Ativos',col:'var(--d-ok)',n:ativos.length,sub:ativos.length?`${sum(ativos)?brlShort(sum(ativos))+'/mês':'Valor mensal não informado'}${vencendo.length?` · ${vencendo.length} vencendo`:''}`:'Nenhum contrato ativo',act:"goFiles()"},
+    {g:'vencido',lbl:'Vencidos',col:'var(--d-late)',n:vencidos.length,sub:vencidos.length?'Sem distrato registrado':'Tudo em dia',act:"goVencimentos()"},
+    {g:'encerrado',lbl:'Encerrados',col:'var(--d-closed)',n:encerrados.length,sub:'Com distrato vinculado',act:"goVencimentos()"},
+    {g:'naolido',lbl:'Não lidos',col:'var(--d-unread)',n:naolidos.length,sub:naolidos.length?'Aguardando leitura da IA':'Todos lidos',act:naolidos.length?"readAllPending('all')":"goFiles()"}
   ];
 
   // Precisa de atenção: vencendo (mais próximo primeiro), depois vencidos (mais recente primeiro)

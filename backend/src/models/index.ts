@@ -45,6 +45,22 @@ export interface SpaceData {
   folders: FolderNode[];
   files: Record<string, ContractDocument[]>;
   alerts: Record<string, number>;
+  /** Planilhas de controle por pasta ('root' = raiz do espaço). */
+  sheets?: Record<string, SheetData[]>;
+}
+
+export interface SheetData {
+  id: string;
+  name: string;
+  cols: string[];
+  rows: string[][];
+  map: Record<string, number>;
+  /** nº de cada linha no arquivo original */
+  lines?: number[];
+  /** aba do Excel de onde veio */
+  sheetName?: string;
+  importedAt?: string;
+  updatedAt?: string;
 }
 
 export interface FolderNode {

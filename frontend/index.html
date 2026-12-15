@@ -6,8 +6,8 @@
 <title>Autec — Gestão de contratos</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=2026121525">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -110,10 +110,14 @@
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 3h10M3 6h7M3 9h9M3 12h5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
         <span class="nav-item-label">Relatórios</span>
       </div>
+      <div class="nav-item" id="navPlan" onclick="goPlanilhas()">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 6h13M1.5 9.5h13M6 2.5v11" stroke="currentColor" stroke-width="1.3"/></svg>
+        <span class="nav-item-label">Painel de controle</span>
+      </div>
     </div>
 
     <div class="sb-section" style="margin-top:4px">
-      <div class="sb-section-label">Espaços</div>
+      <div class="sb-section-label" id="navQaLabel">Acesso rápido</div>
     </div>
     <div class="sb-tree" id="navTree"></div>
 
@@ -182,7 +186,7 @@
       <path d="M8 38h32" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
     </svg>
     <div class="drag-title">Solte aqui</div>
-    <div class="drag-sub">As subpastas são mantidas</div>
+    <div class="drag-sub">Contratos em PDF, DOC ou DOCX (as subpastas são mantidas) ou planilha em Excel ou CSV</div>
   </div>
 </div>
 
@@ -199,22 +203,23 @@
   <div class="up-step" id="upStep"></div>
 </div>
 
-<script src="js/storage.js"></script>
-<script src="js/config.js"></script>
-<script src="js/api.js"></script>
-<script src="js/modules/data.js"></script>
-<script src="js/modules/core.js"></script>
-<script src="js/modules/dashboard.js"></script>
-<script src="js/modules/contracts.js"></script>
-<script src="js/modules/ai.js"></script>
-<script src="js/modules/documents.js"></script>
-<script src="js/modules/export.js"></script>
-<script src="js/modules/spaces.js"></script>
-<script src="js/modules/views.js"></script>
-<script src="js/modules/explorer.js"></script>
-<script src="js/modules/auth.js"></script>
-<script src="js/modules/admin.js"></script>
-<script src="js/modules/palette.js"></script>
-<script src="js/modules/main.js"></script>
+<script src="js/storage.js?v=2026121525"></script>
+<script src="js/config.js?v=2026121525"></script>
+<script src="js/api.js?v=2026121525"></script>
+<script src="js/modules/data.js?v=2026121525"></script>
+<script src="js/modules/core.js?v=2026121525"></script>
+<script src="js/modules/dashboard.js?v=2026121525"></script>
+<script src="js/modules/contracts.js?v=2026121525"></script>
+<script src="js/modules/ai.js?v=2026121525"></script>
+<script src="js/modules/documents.js?v=2026121525"></script>
+<script src="js/modules/export.js?v=2026121525"></script>
+<script src="js/modules/spaces.js?v=2026121525"></script>
+<script src="js/modules/views.js?v=2026121525"></script>
+<script src="js/modules/explorer.js?v=2026121525"></script>
+<script src="js/modules/sheets.js?v=2026121525"></script>
+<script src="js/modules/auth.js?v=2026121525"></script>
+<script src="js/modules/admin.js?v=2026121525"></script>
+<script src="js/modules/palette.js?v=2026121525"></script>
+<script src="js/modules/main.js?v=2026121525"></script>
 </body>
 </html>

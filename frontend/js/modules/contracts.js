@@ -447,7 +447,7 @@ async function collectDropped(dt){
 function triggerUpload(){
   if(!guardEdit(curFolderId()||'root')) return;
   const inp=document.createElement('input');
-  inp.type='file'; inp.multiple=true; inp.accept='.pdf,.doc,.docx';
+  inp.type='file'; inp.multiple=true; inp.accept='.pdf,.doc,.docx,.xlsx,.xls,.csv';
   inp.style.cssText='position:fixed;top:-9999px;left:-9999px;opacity:0';
   document.body.appendChild(inp);
   inp.onchange=()=>{const list=Array.from(inp.files||[]); inp.remove(); if(list.length) startUpload(list.map(file=>({file,path:[]})));};
@@ -463,11 +463,19 @@ function ensureSubfolder(parentId,name){
 }
 
 function startUpload(entries){
+  // planilhas (Excel/CSV) vão para a importação de planilha; documentos seguem como contratos
+  const sheetsIn=entries.filter(e=>SHEET_RE.test(e.file.name));
+  if(sheetsIn.length){
+    if(sheetsIn.length>1) showToast('Importe uma planilha por vez. Abrimos a primeira.','var(--amber)');
+    importDroppedSheet(sheetsIn[0].file);
+    entries=entries.filter(e=>!SHEET_RE.test(e.file.name));
+    if(!entries.length) return;
+  }
   if(!guardEdit(curFolderId()||'root')) return;
   const valid=entries.filter(e=>ACCEPT_RE.test(e.file.name));
   const ignored=entries.length-valid.length;
   if(!valid.length){
-    showToast(ignored?'Formato não suportado. Use PDF, DOC ou DOCX.':'Nenhum arquivo encontrado','var(--red)');
+    showToast(ignored?'Formato não suportado. Use PDF, DOC ou DOCX para contratos, ou Excel/CSV para planilhas.':'Nenhum arquivo encontrado','var(--red)');
     return;
   }
   const count=valid.length;

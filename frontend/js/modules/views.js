@@ -69,7 +69,7 @@ function renderRelatorios(el){
   const vencendo=rows.filter(r=>r.s==='expiring');
   const total=rows.length, lidos=total-naolidos.length;
   const regular=pct(ativos.length+encerrados.length,lidos);
-  const COL={ativo:'#1D7A4D',vencido:'#C0352B',encerrado:'#8A94A3',naolido:'#C9D0D8'};
+  const COL={ativo:'var(--d-ok)',vencido:'var(--d-late)',encerrado:'var(--d-closed)',naolido:'var(--d-unread)'};
   const LBL={ativo:'Ativos',vencido:'Vencidos',encerrado:'Encerrados',naolido:'Não lidos'};
   const unitName=[R_.n1,R_.n2,R_.n3].filter(Boolean).join(' › ')||'Todas as unidades';
   const nowTxt=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).replace('.','');
@@ -86,21 +86,15 @@ function renderRelatorios(el){
   S._repKeys=units.map(x=>x.u.id);
 
   // ── gráficos ──
-  const tone=p=>p===null?'#8E9CB2':p>=80?'#3DBB7F':p>=50?'#E8A33A':'#F06B5F';
-  // 1) medidor de regularidade
-  const gauge=`<svg class="rx-gauge" viewBox="0 0 200 116" aria-hidden="true">
-      <defs><linearGradient id="gGrad" x1="0" x2="1"><stop offset="0" stop-color="#F06B5F"/><stop offset=".5" stop-color="#E8A33A"/><stop offset="1" stop-color="#3DBB7F"/></linearGradient></defs>
-      <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="14" stroke-linecap="round"/>
-      ${[0,25,50,75,100].map(t=>{const a=Math.PI*(1-t/100);return `<line x1="${100+92*Math.cos(a)}" y1="${100-92*Math.sin(a)}" x2="${100+98*Math.cos(a)}" y2="${100-98*Math.sin(a)}" stroke="rgba(255,255,255,.25)" stroke-width="1.5"/>`;}).join('')}
-      <path class="rx-gauge-val" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="url(#gGrad)" stroke-width="14" stroke-linecap="round" pathLength="100" style="--p:${lidos?regular:0}"/>
-      <text x="100" y="92" text-anchor="middle" class="rx-gauge-svgn" fill="${tone(lidos?regular:null)}">${lidos?regular+'%':'—'}</text>
-    </svg>`;
+  const tone=p=>p===null?'#667285':p>=80?'var(--d-ok)':p>=50?'#9A6A1E':'var(--d-late)';
+  // 1) medidor de regularidade (barra com marcas em 50% e 80%)
+  const gauge=`<div class="rx-meter" aria-hidden="true"><span style="width:${lidos?regular:0}%;background:${tone(lidos?regular:null)}"></span><i style="left:50%"></i><i style="left:80%"></i></div>`;
   // 2) rosca de composição
   let acc=0;
   const segs=['ativo','vencido','encerrado','naolido'].map(g=>({g,n:by(g).length})).filter(x=>x.n);
   const donut=`<svg class="rx-donut" viewBox="0 0 160 160" aria-hidden="true">
-      <circle cx="80" cy="80" r="58" fill="none" stroke="var(--s4)" stroke-width="18"/>
-      ${segs.map(x=>{const len=x.n/total*100; const gap=segs.length>1?1.2:0; const el=`<circle class="rx-seg" cx="80" cy="80" r="58" fill="none" stroke="${COL[x.g]}" stroke-width="18" pathLength="100" stroke-dasharray="${Math.max(len-gap,0.1)} ${100-Math.max(len-gap,0.1)}" stroke-dashoffset="${-acc}" transform="rotate(-90 80 80)"><title>${LBL[x.g]}: ${x.n}</title></circle>`; acc+=len; return el;}).join('')}
+      <circle cx="80" cy="80" r="58" fill="none" stroke="var(--s4)" stroke-width="12"/>
+      ${segs.map(x=>{const len=x.n/total*100; const gap=segs.length>1?1.2:0; const el=`<circle class="rx-seg" cx="80" cy="80" r="58" fill="none" stroke="${COL[x.g]}" stroke-width="12" pathLength="100" stroke-dasharray="${Math.max(len-gap,0.1)} ${100-Math.max(len-gap,0.1)}" stroke-dashoffset="${-acc}" transform="rotate(-90 80 80)"><title>${LBL[x.g]}: ${x.n}</title></circle>`; acc+=len; return el;}).join('')}
       <text x="80" y="78" text-anchor="middle" class="rx-donut-n">${total}</text>
       <text x="80" y="98" text-anchor="middle" class="rx-donut-l">contratos</text>
     </svg>`;
@@ -114,19 +108,18 @@ function renderRelatorios(el){
   const yN=n=>pt+(H-pt-pb)*(1-n/maxN), yV=v=>pt+(H-pt-pb)*(1-v/(maxV||1));
   const ticks=[...new Set([0,Math.ceil(maxN/2),maxN])];
   const timeline=`<svg class="rx-time" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="tGrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2459A8" stop-opacity=".25"/><stop offset="1" stop-color="#2459A8" stop-opacity="0"/></linearGradient></defs>
-      ${ticks.map(t=>`<line x1="${pl}" x2="${W-pr}" y1="${yN(t)}" y2="${yN(t)}" class="rx-grid"/><text x="${pl-8}" y="${yN(t)+4}" text-anchor="end" class="rx-ax">${t}</text>`).join('')}
+            ${ticks.map(t=>`<line x1="${pl}" x2="${W-pr}" y1="${yN(t)}" y2="${yN(t)}" class="rx-grid"/><text x="${pl-8}" y="${yN(t)+4}" text-anchor="end" class="rx-ax">${t}</text>`).join('')}
       <line x1="${pl+cw}" x2="${pl+cw}" y1="${pt-6}" y2="${H-pb+4}" class="rx-split"/>
       <text x="${pl+cw+6}" y="${pt-4}" class="rx-ax rx-now">hoje</text>
-      ${B.map((b,i)=>{const x=pl+i*cw+cw*.2, w=cw*.6, y=yN(b.n), h=H-pb-y; return `<g class="rx-col"><title>${b.lbl}: ${b.n} contrato${b.n!==1?'s':''}${b.v?' · '+brl(b.v)+'/mês':''}</title>
+      ${B.map((b,i)=>{const w=Math.min(cw*.3,14), x=pl+i*cw+(cw-w)/2, y=yN(b.n), h=H-pb-y; return `<g class="rx-col"><title>${b.lbl}: ${b.n} contrato${b.n!==1?'s':''}${b.v?' · '+brl(b.v)+'/mês':''}</title>
           <rect x="${pl+i*cw}" y="${pt}" width="${cw}" height="${H-pt-pb}" class="rx-hit"/>
-          <rect class="rx-bar" x="${x}" y="${b.n?y:H-pb-2}" width="${w}" height="${b.n?h:2}" rx="3" fill="${b.late?'#C0352B':b.n?'#D9982E':'var(--s5)'}" style="--i:${i}"/>
+          <rect class="rx-bar" x="${x}" y="${b.n?y:H-pb-2}" width="${w}" height="${b.n?h:2}" rx="1.5" fill="${b.late?'var(--d-late)':b.n?'var(--d-soon)':'var(--s5)'}" style="--i:${i}"/>
           ${b.n?`<text x="${x+w/2}" y="${y-6}" text-anchor="middle" class="rx-val">${b.n}</text>`:''}
           <text x="${pl+i*cw+cw/2}" y="${H-12}" text-anchor="middle" class="rx-ax ${b.late?'rx-late':''}">${b.lbl}</text></g>`;}).join('')}
       ${maxV?(()=>{const P=B.slice(1).map((b,k)=>[pl+(k+1)*cw+cw/2,yV(b.c)]); const step=P.map((p,k)=>k?`H${p[0]} V${p[1]}`:`M${p[0]},${p[1]}`).join(' ');
-        return `<path d="${step} V${H-pb} H${P[0][0]}Z" fill="url(#tGrad)" class="rx-area"/>
-        <path d="${step}" fill="none" stroke="#2459A8" stroke-width="2" class="rx-line" pathLength="1"/>
-        ${B.slice(1).map((b,k)=>b.v?`<circle cx="${P[k][0]}" cy="${P[k][1]}" r="3.5" fill="#fff" stroke="#2459A8" stroke-width="2"/>`:'').join('')}
+        return `<path d="${step} V${H-pb} H${P[0][0]}Z" fill="var(--d-line)" fill-opacity=".07" class="rx-area"/>
+        <path d="${step}" fill="none" stroke="var(--d-line)" stroke-width="1.75" class="rx-line" pathLength="1"/>
+        ${B.slice(1).map((b,k)=>b.v?`<circle cx="${P[k][0]}" cy="${P[k][1]}" r="3" fill="#fff" stroke="var(--d-line)" stroke-width="1.75"/>`:'').join('')}
         <text x="${W-pr}" y="${yV(maxV)-8}" text-anchor="end" class="rx-ax rx-cum">${brlShort(maxV)}/mês acumulado</text>`;})():''}
     </svg>`;
   // 4) exposição financeira
@@ -159,13 +152,15 @@ function renderRelatorios(el){
     </div>
     <div class="rx-kpis">
       <div class="rx-gauge-card">
+        <span class="rx-gauge-l">Índice de regularidade</span>
+        <div class="rx-meter-top"><span class="rx-kpi-n" style="color:${tone(lidos?regular:null)}">${lidos?regular+'%':'—'}</span><span class="rx-gauge-tag" style="color:${tone(lidos?regular:null)}">${!lidos?'Sem dados':regular>=80?'Regular':regular>=50?'Atenção':'Irregular'}</span></div>
         ${gauge}
-        <div class="rx-gauge-txt"><span class="rx-gauge-l">Índice de regularidade</span><span class="rx-gauge-tag" style="color:${tone(lidos?regular:null)}">${!lidos?'Sem dados':regular>=80?'Regular':regular>=50?'Atenção':'Irregular'}</span><span class="rx-kpi-s">${lidos?'Contratos em dia ou formalmente encerrados':'Nenhum contrato lido'}</span></div>
+        <span class="rx-kpi-s">${lidos?'Contratos em dia ou formalmente encerrados':'Nenhum contrato lido'}</span>
       </div>
-      ${kpi('Contratos',total,`${naolidos.length?naolidos.length+' não lidos':'Todos lidos pela IA'}`,'#9DBDEA')}
-      ${kpi('Ativos',ativos.length,`${sumV(ativos)?brlShort(sumV(ativos))+'/mês':'Valor não informado'}${vencendo.length?' · '+vencendo.length+' vencendo':''}`,'#3DBB7F',"goVencimentos()")}
-      ${kpi('Vencidos',vencidos.length,`${sumV(vencidos)?brlShort(sumV(vencidos))+'/mês em risco':'Sem distrato registrado'}`,'#F06B5F',"document.getElementById('rxOverdue')?.scrollIntoView({behavior:'smooth'})")}
-      ${kpi('Encerrados',encerrados.length,'Com distrato vinculado','#A9B3C1')}
+      ${kpi('Contratos',total,`${naolidos.length?naolidos.length+' não lidos':'Todos lidos pela IA'}`,'var(--d-line)')}
+      ${kpi('Ativos',ativos.length,`${sumV(ativos)?brlShort(sumV(ativos))+'/mês':'Valor não informado'}${vencendo.length?' · '+vencendo.length+' vencendo':''}`,'var(--d-ok)',"goVencimentos()")}
+      ${kpi('Vencidos',vencidos.length,`${sumV(vencidos)?brlShort(sumV(vencidos))+'/mês em risco':'Sem distrato registrado'}`,'var(--d-late)',"document.getElementById('rxOverdue')?.scrollIntoView({behavior:'smooth'})")}
+      ${kpi('Encerrados',encerrados.length,'Com distrato vinculado','var(--d-closed)')}
     </div>
   </section>
 
@@ -178,7 +173,7 @@ function renderRelatorios(el){
     </section>
     <section class="rx-card">
       <header class="rx-ch"><div><h2>Linha do tempo de vencimentos</h2><p>Barras: contratos por mês de término · linha: valor mensal acumulado que vence</p></div>
-        <div class="rx-keys"><span><i style="background:#C0352B"></i>Vencidos</span><span><i style="background:#D9982E"></i>A vencer</span>${maxV?'<span><i class="ln"></i>Valor acumulado</span>':''}</div></header>
+        <div class="rx-keys"><span><i style="background:var(--d-late)"></i>Vencidos</span><span><i style="background:var(--d-soon)"></i>A vencer</span>${maxV?'<span><i class="ln"></i>Valor acumulado</span>':''}</div></header>
       <div class="rx-time-wrap">${timeline}</div>
     </section>
   </div>

@@ -228,6 +228,18 @@ describe('Autec API 2.0', () => {
     assert.equal((await ana.call('GET', '/documents/doc_bia1/file')).status, 404);
   });
 
+  it('guarda planilhas de controle por pasta, criptografadas, e descarta as de pastas inexistentes', async () => {
+    const mine = (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.kind === 'personal');
+    const sheet = { id: 'sh_1', name: 'Controle Planilha Sigilosa', cols: ['Contrato', 'Valor'], rows: [['Limpeza', 'R$ 10,00']], map: { objeto: 0, valor: 1 } };
+    const body = { rev: mine.rev, folders: [{ id: 'f_plan', name: 'Planilhas', children: [] }], files: { root: [] }, alerts: {}, sheets: { f_plan: [sheet], f_sumiu: [sheet] } };
+    assert.equal((await bia.call('PUT', `/spaces/${mine.id}`, body)).status, 200);
+    const back = (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.id === mine.id);
+    assert.deepEqual(Object.keys(back.data.sheets), ['f_plan']);
+    assert.equal(back.data.sheets.f_plan[0].rows[0][1], 'R$ 10,00');
+    const dbBytes = fs.readFileSync(dbFile).toString('latin1') + (fs.existsSync(dbFile + '-wal') ? fs.readFileSync(dbFile + '-wal').toString('latin1') : '');
+    assert.ok(!dbBytes.includes('Controle Planilha Sigilosa'));
+  });
+
   it('detecta conflito de versão', async () => {
     const r = await ana.call('PUT', `/spaces/${shared}`, { rev: 0, folders: [], files: { root: [] }, alerts: {} });
     assert.equal(r.status, 409);

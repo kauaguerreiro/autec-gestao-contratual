@@ -30,9 +30,9 @@ function isSharedRoot(fid){ const n=DATA.folders.find(x=>x.id===fid); return !!(
 /** Junta os espaços vindos do servidor numa árvore só, para a interface. */
 function mergeSpaces(spaces){
   SP.list=spaces.map(s=>({id:s.id,kind:s.kind,name:s.name,role:s.role,owner:s.owner}));
-  const out={folders:[],files:{root:[]},alerts:{}};
+  const out={folders:[],files:{root:[]},alerts:{},sheets:{}};
   const p=spaces.find(s=>s.kind==='personal');
-  if(p){ out.folders=p.data.folders||[]; Object.assign(out.files,p.data.files||{}); if(!out.files.root) out.files.root=[]; out.alerts={...(p.data.alerts||{})}; }
+  if(p){ out.folders=p.data.folders||[]; Object.assign(out.files,p.data.files||{}); if(!out.files.root) out.files.root=[]; out.alerts={...(p.data.alerts||{})}; out.sheets={...(p.data.sheets||{})}; }
   spaces.filter(s=>s.kind==='shared').forEach(s=>{
     const key='sp_'+s.id, d=s.data||{};
     out.folders.push({id:key,name:s.name||'Pasta compartilhada',children:d.folders||[],space:{id:s.id,role:s.role,owner:s.owner&&s.owner.name}});
@@ -40,6 +40,7 @@ function mergeSpaces(spaces){
     out.files[key]=files.root||[];
     Object.keys(files).forEach(k=>{ if(k!=='root') out.files[k]=files[k]; });
     Object.entries(d.alerts||{}).forEach(([k,v])=>{ out.alerts[k==='root'?key:k]=v; });
+    Object.entries(d.sheets||{}).forEach(([k,v])=>{ out.sheets[k==='root'?key:k]=v; });
   });
   return out;
 }
@@ -51,18 +52,20 @@ function splitSpaces(){
   const collect=(nodes,set)=>nodes.forEach(n=>{set.add(n.id); collect(n.children||[],set);});
   DATA.folders.filter(n=>n.space).forEach(n=>{
     const ids=new Set(); collect(n.children||[],ids);
-    const files={root:DATA.files[n.id]||[]}; const alerts={};
-    ids.forEach(id=>{ if(DATA.files[id]) files[id]=DATA.files[id]; if(DATA.alerts[id]!==undefined) alerts[id]=DATA.alerts[id]; });
+    const files={root:DATA.files[n.id]||[]}; const alerts={}; const sheets={}; const SH=DATA.sheets||{};
+    ids.forEach(id=>{ if(DATA.files[id]) files[id]=DATA.files[id]; if(DATA.alerts[id]!==undefined) alerts[id]=DATA.alerts[id]; if(SH[id]) sheets[id]=SH[id]; });
     if(DATA.alerts[n.id]!==undefined) alerts.root=DATA.alerts[n.id];
+    if(SH[n.id]) sheets.root=SH[n.id];
     ids.add(n.id); ids.forEach(id=>sharedIds.add(id));
-    result.push({id:n.space.id,data:{folders:n.children||[],files,alerts}});
+    result.push({id:n.space.id,data:{folders:n.children||[],files,alerts,sheets}});
   });
   const p=personalSpace();
   if(p){
-    const files={root:DATA.files.root||[]}, alerts={};
+    const files={root:DATA.files.root||[]}, alerts={}, sheets={};
     Object.keys(DATA.files).forEach(k=>{ if(k!=='root'&&!sharedIds.has(k)) files[k]=DATA.files[k]; });
     Object.keys(DATA.alerts).forEach(k=>{ if(!sharedIds.has(k)) alerts[k]=DATA.alerts[k]; });
-    result.unshift({id:p.id,data:{folders:DATA.folders.filter(n=>!n.space),files,alerts}});
+    Object.keys(DATA.sheets||{}).forEach(k=>{ if(!sharedIds.has(k)) sheets[k]=DATA.sheets[k]; });
+    result.unshift({id:p.id,data:{folders:DATA.folders.filter(n=>!n.space),files,alerts,sheets}});
   }
   return result;
 }
