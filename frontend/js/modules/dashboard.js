@@ -56,7 +56,7 @@ function renderDashboard(el){
       <span class="db-dot" style="background:${late?'var(--red)':'var(--amber)'}"></span>
       <span class="db-row-main"><span class="db-row-name">${esc(r.f.name)}</span><span class="db-row-sub">${esc(r.unit.name)}${(r.f.parties||[])[1]&&r.f.parties[1]!=='—'?' · '+esc(r.f.parties[1]):''}</span></span>
       <span class="db-row-side"><span class="db-when ${late?'late':'soon'}">${daysLabel(d)}</span><span class="db-row-sub">${r.v?brl(r.v)+'/mês':'Valor não informado'}</span></span>
-    </button>`;}).join(''):`<div class="db-empty">Nenhum contrato vencido ou vencendo. Os prazos aparecem aqui assim que chegarem à janela de alerta.</div>`;
+    </button>`;}).join(''):`<div class="db-empty">Nenhum contrato vencido ou vencendo.</div>`;
 
   // Espaços de trabalho
   const units=DATA.folders.map(fo=>{
@@ -101,7 +101,7 @@ function renderDashboard(el){
     drillHtml=`<section class="db-drill" style="--c:${seg.col}">
       <header class="db-drill-head">
         <span class="db-drill-dot"></span>
-        <div><h2>${seg.lbl} <b>${list.length}</b></h2><p>${sum(list)?brl(sum(list))+' por mês':''}${sum(list)&&list.length?' · ':''}${list.length?'clique em um contrato para ver o detalhamento':'nenhum contrato nesta situação'}</p></div>
+        <div><h2>${seg.lbl} <b>${list.length}</b></h2><p>${sum(list)?brl(sum(list))+' por mês':''}${sum(list)&&list.length?' · ':''}${list.length?'':'Nenhum contrato nesta situação'}</p></div>
         <span class="ex-spacer"></span>
         ${list.length?`<button class="db-link" onclick="${action[1]}">${action[0]}</button>`:''}
         <button class="db-drill-x" onclick="dbFocus(null)" title="Fechar" aria-label="Fechar">${IC.close}</button>
@@ -110,7 +110,7 @@ function renderDashboard(el){
           <span class="db-dot" style="background:${seg.col}"></span>
           <span class="db-row-main"><span class="db-row-name">${esc(r.f.name)}</span><span class="db-row-sub">${esc(r.unit.name)}${(r.f.parties||[])[1]&&r.f.parties[1]!=='—'?' · '+esc(r.f.parties[1]):''}</span></span>
           <span class="db-row-side">${info(r)}<span class="db-row-sub">${r.v?brl(r.v)+'/mês':''}</span></span>
-        </button>`).join('')}${list.length>12?`<div class="db-empty">+ ${list.length-12} contrato${list.length-12>1?'s':''} — use o botão acima para ver todos.</div>`:''}</div>
+        </button>`).join('')}${list.length>12?`<div class="db-empty">E mais ${list.length-12} contrato${list.length-12>1?'s':''}.</div>`:''}</div>
     </section>`;
   }
 
@@ -122,7 +122,7 @@ function renderDashboard(el){
         <p class="db-todo ${vencidos.length?'warn':''}">${todoTxt}</p>
       </div>
       <div class="db-health ${focus?'has-focus':''}" aria-label="Composição da carteira">
-        <div class="db-health-bar">${total?SEG.filter(s=>s.n).map(s=>`<button class="db-bar-seg ${focus===s.g?'on':''}" style="flex:${s.n};--c:${s.col}" title="${s.lbl}: ${s.n} — clique para ver" onclick="dbFocus('${s.g}')" aria-label="${s.lbl}: ${s.n}"></button>`).join(''):'<span style="flex:1;background:var(--s5)"></span>'}</div>
+        <div class="db-health-bar">${total?SEG.filter(s=>s.n).map(s=>`<button class="db-bar-seg ${focus===s.g?'on':''}" style="flex:${s.n};--c:${s.col}" title="${s.lbl}: ${s.n}" onclick="dbFocus('${s.g}')" aria-label="${s.lbl}: ${s.n}"></button>`).join(''):'<span style="flex:1;background:var(--s5)"></span>'}</div>
         <div class="db-health-legend">${SEG.map(s=>`<button class="db-seg ${focus===s.g?'on':''}" style="--c:${s.col}" aria-pressed="${focus===s.g}" onclick="dbFocus('${s.g}')">
           <span class="db-seg-top"><i style="background:${s.col}"></i>${s.lbl}</span>
           <span class="db-seg-n">${s.n}</span>
@@ -152,8 +152,8 @@ function renderDashboard(el){
 function onboardingHtml(){
   if(allFilesList().length) return '';
   const steps=[
-    {done:DATA.folders.length>0,t:'Crie seus espaços de trabalho',d:'Organize por Unidade › Região › Fornecedor, do jeito que já separa hoje.',b:'Criar pasta',a:"goFiles();setTimeout(openNewFolderModal,250)"},
-    {done:false,t:'Carregue os contratos',d:'Arraste PDFs, DOCs ou pastas inteiras — a hierarquia de pastas é mantida.',b:'Carregar contratos',a:"goFiles();setTimeout(triggerUpload,250)"},
+    {done:DATA.folders.length>0,t:'Crie seus espaços',d:'Organize por Unidade › Região › Fornecedor.',b:'Criar espaço',a:"goFiles();setTimeout(openNewFolderModal,250)"},
+    {done:false,t:'Carregue os contratos',d:'Arraste PDFs, DOCs ou pastas inteiras, com as subpastas.',b:'Carregar contratos',a:"goFiles();setTimeout(triggerUpload,250)"},
     {done:!!(getAICfg().key||API.ai),t:'Ative a leitura por IA',d:'A IA extrai valor mensal, vigência, pagamento, partes e CNPJ de cada contrato.',b:'Configurar IA',a:'openAISettings()'}
   ];
   const n=steps.filter(s=>s.done).length;

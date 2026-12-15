@@ -23,7 +23,7 @@ function canEditFile(fileId){ return canEditFolder(fileFolderId(fileId)); }
 /** Usado no começo das ações que alteram dados: avisa e bloqueia quando a pessoa só pode ler. */
 function guardEdit(fid){
   if(canEditFolder(fid)) return true;
-  showToast('Você tem acesso somente para leitura nesta pasta','var(--amber)');
+  showToast('Acesso somente para leitura','var(--amber)');
   return false;
 }
 function guardEditFile(fileId){ return guardEdit(fileFolderId(fileId)); }
@@ -79,18 +79,18 @@ function shareSectionHtml(fid){
     const mine=m.role==='owner';
     return `<div class="cd-section-title">Compartilhamento</div>
       <div class="share-box">
-        <div class="share-line">${IC_SHARE}<div><strong>${mine?'Você compartilhou esta pasta':'Compartilhada por '+esc(top.space.owner||'—')}</strong>
-          <span>Seu acesso: ${ROLE_LBL[m.role]||'—'}${top.id!==fid?' · pasta dentro de "'+esc(top.name)+'"':''}</span></div></div>
+        <div class="share-line">${IC_SHARE}<div><strong>${mine?'Você compartilhou este espaço':'Compartilhado por '+esc(top.space.owner||'—')}</strong>
+          <span>Seu acesso: ${ROLE_LBL[m.role]||'—'}${top.id!==fid?' · dentro de "'+esc(top.name)+'"':''}</span></div></div>
         <div class="share-actions">
           <button class="btn-save" onclick="openShareModal(${top.space.id})">${mine?'Gerenciar acesso':'Ver quem tem acesso'}</button>
-          ${mine?'':`<button class="btn-ghost" onclick="confirmLeaveSpace(${top.space.id})">Sair da pasta</button>`}
+          ${mine?'':`<button class="btn-ghost" onclick="confirmLeaveSpace(${top.space.id})">Sair do espaço</button>`}
         </div>
       </div>`;
   }
   return `<div class="cd-section-title">Compartilhamento</div>
     <div class="share-box">
-      <div class="share-line">${IC_LOCK}<div><strong>Privada — só você vê</strong><span>Compartilhe para dar acesso a colegas, como leitor ou editor.</span></div></div>
-      <div class="share-actions"><button class="btn-save" onclick="confirmShareFolder('${fid}')">Compartilhar pasta</button></div>
+      <div class="share-line">${IC_LOCK}<div><strong>Privado. Só você vê.</strong><span>Compartilhe para dar acesso a colegas, como leitor ou editor.</span></div></div>
+      <div class="share-actions"><button class="btn-save" onclick="confirmShareFolder('${fid}')">Compartilhar espaço</button></div>
     </div>`;
 }
 const IC_SHARE='<svg width="18" height="18" viewBox="0 0 16 16" fill="none"><circle cx="5" cy="6" r="2.2" stroke="currentColor" stroke-width="1.3"/><circle cx="11.5" cy="5" r="1.8" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 13.5a3.5 3.5 0 017 0M9.5 12a3 3 0 015 0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
@@ -101,8 +101,8 @@ function confirmShareFolder(fid){
   const f=findFolder(fid); if(!f) return;
   makeModal(`<div class="modal" style="max-width:460px">
     <div class="modal-title">Compartilhar "${esc(f.name)}"</div>
-    <div class="modal-sub">A pasta, com tudo o que tem dentro (${countFiles(fid)} documento${countFiles(fid)!==1?'s':''}), passa a ser uma <strong>pasta compartilhada</strong>.
-      Você continua como dono e escolhe, no próximo passo, quem pode ver ou editar. Ninguém recebe acesso até você adicionar.</div>
+    <div class="modal-sub">"${esc(f.name)}" e os ${countFiles(fid)} contrato${countFiles(fid)!==1?'s':''} dentro dele viram um <strong>espaço compartilhado</strong>.
+      No próximo passo você escolhe quem pode ver ou editar. Ninguém tem acesso até você adicionar.</div>
     <div class="modal-actions"><button class="btn-save" id="shGo" onclick="doShareFolder('${fid}')">Continuar</button><button class="btn-ghost" onclick="closeModal()">Cancelar</button></div>
   </div>`);
 }
@@ -124,7 +124,7 @@ async function openShareModal(spaceId){
   const m=spaceMeta(spaceId)||{}; const mine=m.role==='owner';
   makeModal(`<div class="modal share-modal" style="width:min(560px,94vw)">
     <div class="modal-title">Acesso a "${esc(m.name||'')}"</div>
-    <div class="modal-sub">${mine?'Só as pessoas abaixo veem esta pasta. <strong>Leitor</strong> vê e baixa; <strong>Editor</strong> também envia, altera e exclui.':'Pessoas com acesso a esta pasta.'}</div>
+    <div class="modal-sub">${mine?'Só as pessoas abaixo veem este espaço. <strong>Leitor</strong> vê e baixa; <strong>Editor</strong> também carrega, altera e exclui.':'Pessoas com acesso a este espaço.'}</div>
     ${mine?`<div class="share-add">
       <input class="modal-input" id="shEmail" placeholder="E-mail corporativo do colega" autocomplete="off" oninput="shareLookup(this.value)" onkeydown="if(event.key==='Enter')shareAdd()">
       <select class="modal-input" id="shRole"><option value="viewer">Leitor</option><option value="editor">Editor</option></select>
@@ -133,7 +133,7 @@ async function openShareModal(spaceId){
     <div class="modal-err" id="shErr"></div>
     <div class="share-list" id="shList"><div class="rx-empty">Carregando…</div></div>
     <div class="modal-actions">
-      ${mine?`<button class="btn-ghost danger" onclick="confirmDeleteSpace(${spaceId})">Excluir pasta compartilhada</button>`:''}
+      ${mine?`<button class="btn-ghost danger" onclick="confirmDeleteSpace(${spaceId})">Excluir espaço</button>`:''}
       <button class="btn-save" style="margin-left:auto" onclick="closeModal()">Concluir</button>
     </div>
   </div>`);
@@ -183,21 +183,21 @@ async function shareRemove(userId){
 function confirmLeaveSpace(spaceId){
   const m=spaceMeta(spaceId)||{};
   makeModal(`<div class="modal" style="max-width:420px"><div class="modal-title">Sair de "${esc(m.name||'')}"</div>
-    <div class="modal-sub">Você deixa de ver esta pasta. Para voltar, o dono precisa compartilhar de novo.</div>
-    <div class="modal-actions"><button class="btn-danger" onclick="doLeaveSpace(${spaceId})">Sair da pasta</button><button class="btn-ghost" onclick="closeModal()">Cancelar</button></div></div>`);
+    <div class="modal-sub">Você deixa de ver este espaço. Para voltar, o dono precisa compartilhar de novo.</div>
+    <div class="modal-actions"><button class="btn-danger" onclick="doLeaveSpace(${spaceId})">Sair do espaço</button><button class="btn-ghost" onclick="closeModal()">Cancelar</button></div></div>`);
 }
 async function doLeaveSpace(spaceId){
-  try{ await API.removeMember(spaceId,getSession()?.id); closeModal(); closeDrawer(); S.view='dashboard'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Você saiu da pasta','var(--green)'); }
+  try{ await API.removeMember(spaceId,getSession()?.id); closeModal(); closeDrawer(); S.view='dashboard'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Você saiu do espaço','var(--green)'); }
   catch(e){ showToast(e.message,'var(--red)'); }
 }
 function confirmDeleteSpace(spaceId){
   const m=spaceMeta(spaceId)||{}; const n=countFiles('sp_'+spaceId);
   makeModal(`<div class="modal" style="max-width:420px"><div class="modal-title">Excluir "${esc(m.name||'')}"</div>
-    <div class="modal-sub">A pasta e ${n} documento${n!==1?'s':''} serão excluídos permanentemente, para você e para todas as pessoas com acesso.</div>
+    <div class="modal-sub">O espaço e ${n} contrato${n!==1?'s':''} serão excluídos para você e para todos com acesso. Esta ação não pode ser desfeita.</div>
     <div class="modal-actions"><button class="btn-danger" onclick="doDeleteSpace(${spaceId})">Excluir</button><button class="btn-ghost" onclick="closeModal()">Cancelar</button></div></div>`);
 }
 async function doDeleteSpace(spaceId){
-  try{ await API.deleteSpace(spaceId); closeModal(); closeDrawer(); S.view='dashboard'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Pasta compartilhada excluída','var(--red)'); }
+  try{ await API.deleteSpace(spaceId); closeModal(); closeDrawer(); S.view='dashboard'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Espaço excluído','var(--red)'); }
   catch(e){ showToast(e.message,'var(--red)'); }
 }
 async function renameSharedRoot(fid,name){

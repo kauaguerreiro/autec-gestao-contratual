@@ -119,7 +119,7 @@ function renderExplorer(el){
       <button class="ex-btn danger" onclick="confirmDeleteSelected()">${IC.trash}<span>Excluir</span></button>
     </div>`
     :`<div class="ex-bar">
-      <button class="ex-btn primary" onclick="openNewFolderModal()">${IC.plus}<span>Nova pasta</span></button>
+      <button class="ex-btn primary" onclick="openNewFolderModal()">${IC.plus}<span>${newFolderLabel()}</span></button>
       <button class="ex-btn" onclick="triggerUpload()">${IC.upload}<span>Carregar</span></button>
       <span class="ex-spacer"></span>
       ${fid!=='root'?`<button class="ex-btn" onclick="openFolderDrawer('${fid}')">${IC.info}<span>Detalhes</span></button>`:''}
@@ -138,11 +138,11 @@ function renderExplorer(el){
   if(empty){
     body=`<div class="ex-empty" ${dropAttrs(fid)}>
       ${FOLDER_SVG(64)}
-      <div class="empty-title">Esta pasta está vazia</div>
-      <div class="empty-sub">Arraste contratos ou pastas do seu computador para cá, ou use os botões abaixo.</div>
+      <div class="empty-title">${!fid||fid==='root'?'Nenhum espaço ainda':DATA.folders.some(x=>x.id===fid)?'Este espaço está vazio':'Esta pasta está vazia'}</div>
+      <div class="empty-sub">Arraste arquivos para cá ou use Carregar.</div>
       <div style="display:flex;gap:8px;margin-top:6px">
         <button class="ex-btn primary" onclick="triggerUpload()">${IC.upload}<span>Carregar contratos</span></button>
-        <button class="ex-btn" onclick="openNewFolderModal()">${IC.plus}<span>Nova pasta</span></button>
+        <button class="ex-btn" onclick="openNewFolderModal()">${IC.plus}<span>${newFolderLabel()}</span></button>
       </div>
     </div>`;
   } else if(S.layout==='grid'){
@@ -207,7 +207,7 @@ function renderExplorer(el){
   }
   const total=folders.length+files.length;
   el.innerHTML=`${pendingBanner(fid==='root'?allFilesList():getAllDescendantFiles(fid),'folder')}${alertHtml}${bar}${body}
-    ${!empty?`<div class="ex-foot">${folders.length} pasta${folders.length!==1?'s':''} · ${files.length} contrato${files.length!==1?'s':''}${n?` · ${n} de ${total} selecionado${n>1?'s':''}`:''} <span class="ex-hint">Dica: arraste itens sobre uma pasta para movê-los.</span></div>`:''}`;
+    ${!empty?`<div class="ex-foot">${folders.length} pasta${folders.length!==1?'s':''} · ${files.length} contrato${files.length!==1?'s':''}${n?` · ${n} de ${total} selecionado${n>1?'s':''}`:''}</div>`:''}`;
 }
 
 // título em forma de caminho (como no OneDrive)
@@ -265,7 +265,7 @@ function canDropIntoKeys(keys,target){const k=dndKeys; dndKeys=keys; const ok=ca
 // ---------- mover ----------
 function parentOfFolder(id){const p=getFolderPath(id)||[]; return p.length>1?p[p.length-2].id:'root';}
 function moveItems(keys,target){
-  if(!sameSpaceMove(keys,target)){ showToast('Não é possível mover para essa pasta: ela pertence a outro espaço ou é somente leitura','var(--amber)'); return; }
+  if(!sameSpaceMove(keys,target)){ showToast('Não é possível mover para cá: o destino é outro espaço ou é somente leitura','var(--amber)'); return; }
   let moved=0, skipped=0;
   for(const k of keys){
     const id=k.slice(2);
@@ -321,7 +321,7 @@ function renameSelected(){
 }
 function confirmDeleteSelected(){
   const keys=[...S.sel]; if(!keys.length) return;
-  if(keys.some(k=>k.startsWith('d:')&&isSharedRoot(k.slice(2)))){ showToast('Para excluir uma pasta compartilhada, use o botão de excluir dela','var(--amber)'); return; }
+  if(keys.some(k=>k.startsWith('d:')&&isSharedRoot(k.slice(2)))){ showToast('Para excluir um espaço compartilhado, use o botão de excluir dele','var(--amber)'); return; }
   if(!keys.every(k=>k.startsWith('d:')?canEditFolder(k.slice(2)):canEditFile(k.slice(2)))){ showToast('Você tem acesso somente para leitura em parte dos itens','var(--amber)'); return; }
   const nFold=keys.filter(k=>k.startsWith('d:')).length, nFile=keys.length-nFold;
   const inner=keys.filter(k=>k.startsWith('d:')).reduce((s,k)=>s+countFiles(k.slice(2)),0);
@@ -384,7 +384,7 @@ function showToast(msg,color='var(--green)'){
 // ══════════════════════════════════════════════
 function openEditFolderModal(id){
   const folder=findFolder(id); if(!folder) return;
-  if(isSharedRoot(id)){ if((spaceMeta(folder.space.id)||{}).role!=='owner'){ showToast('Só o dono pode renomear esta pasta','var(--amber)'); return; } }
+  if(isSharedRoot(id)){ if((spaceMeta(folder.space.id)||{}).role!=='owner'){ showToast('Só o dono pode renomear este espaço','var(--amber)'); return; } }
   else if(!guardEdit(id)) return;
   const ex=document.getElementById('lxModal'); if(ex) ex.remove();
   const ov=document.createElement('div');
@@ -414,11 +414,11 @@ async function doEditFolder(id){
   const folder=findFolder(id); if(!folder) return;
   const name=(document.getElementById('ef_name')?.value||'').trim();
   if(!name){document.getElementById('ef_name')?.focus(); return;}
-  if(isSharedRoot(id)){ if(!(await renameSharedRoot(id,name))) return; closeModal(); refreshAll(); showToast(`Pasta renomeada para "${name}"`,'var(--green)'); return; }
+  if(isSharedRoot(id)){ if(!(await renameSharedRoot(id,name))) return; closeModal(); refreshAll(); showToast(`Espaço renomeado para "${name}"`,'var(--green)'); return; }
   folder.name=name;
   saveData(); closeModal();
   refreshAll();
-  showToast(`Espaço renomeado para "${name}"`,'var(--green)');
+  showToast(DATA.folders.includes(folder)?`Espaço renomeado para "${name}"`:`Pasta renomeada para "${name}"`,'var(--green)');
 }
 
 function confirmDeleteFolder(id){
@@ -426,6 +426,7 @@ function confirmDeleteFolder(id){
   if(isSharedRoot(id)){ return (spaceMeta(folder.space.id)||{}).role==='owner'?confirmDeleteSpace(folder.space.id):confirmLeaveSpace(folder.space.id); }
   if(!guardEdit(id)) return;
   const cnt=countFiles(id);
+  const noun=DATA.folders.includes(folder)?'espaço':'pasta';
   const ex=document.getElementById('lxModal'); if(ex) ex.remove();
   const ov=document.createElement('div');
   ov.id='lxModal'; ov.className='modal-overlay';
@@ -434,18 +435,18 @@ function confirmDeleteFolder(id){
       <div style="width:34px;height:34px;border-radius:9px;background:var(--rd);display:flex;align-items:center;justify-content:center;flex-shrink:0">
         <svg width="15" height="15" viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M5 3.5V2.5a.5.5 0 01.5-.5h3a.5.5 0 01.5.5v1M11 3.5l-.8 8a1 1 0 01-1 .9H4.8a1 1 0 01-1-.9L3 3.5" stroke="var(--red)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
-      <div class="modal-title" style="margin-bottom:0">Excluir espaço</div>
+      <div class="modal-title" style="margin-bottom:0">Excluir ${noun}</div>
     </div>
     <div class="modal-sub" style="margin-bottom:12px">
-      Tem certeza que deseja excluir <strong style="color:var(--t1)">${esc(folder.name)}</strong>?
+      Excluir <strong style="color:var(--t1)">${esc(folder.name)}</strong>? Esta ação não pode ser desfeita.
     </div>
     ${cnt>0?`<div style="padding:10px 12px;background:var(--rd);border:1px solid var(--rb);border-radius:var(--r8);font-size:12px;color:var(--red);margin-bottom:14px">
-      Esta pasta contém <strong>${cnt} documento${cnt!==1?'s':''}</strong>. Todos serão excluídos permanentemente.
+      <strong>${cnt} contrato${cnt!==1?'s':''}</strong> dentro ${noun==='pasta'?'dela':'dele'} também ser${cnt!==1?'ão':'á'} excluído${cnt!==1?'s':''}.
     </div>`:`<div style="padding:10px 12px;background:var(--s4);border:1px solid var(--b1);border-radius:var(--r8);font-size:12px;color:var(--t3);margin-bottom:14px">
-      A pasta está vazia.
+      ${noun==='pasta'?'A pasta está vazia.':'O espaço está vazio.'}
     </div>`}
     <div class="modal-actions">
-      <button class="btn-danger" onclick="doDeleteFolder('${id}')">Excluir espaço</button>
+      <button class="btn-danger" onclick="doDeleteFolder('${id}')">Excluir ${noun}</button>
       <button class="btn-ghost" style="padding:9px 16px" onclick="closeModal()">Cancelar</button>
     </div>
   </div>`;
@@ -606,8 +607,8 @@ function doEdit(id){
   const err=m=>{const e=document.getElementById('ed_err'); if(e){e.textContent=m; e.style.display='block';}};
   const start=parseDateInput(document.getElementById('ed_start')?.value);
   const end=parseDateInput(document.getElementById('ed_end')?.value);
-  if(start===null) return err('Data de início inválida — use DD/MM/AAAA.');
-  if(end===null) return err('Data de término inválida — use DD/MM/AAAA.');
+  if(start===null) return err('Data de início inválida. Use DD/MM/AAAA.');
+  if(end===null) return err('Data de término inválida. Use DD/MM/AAAA.');
   if(start!=='—'&&end!=='—'&&end<start) return err('A data de término é anterior à data de início.');
   f.name=document.getElementById('ed_name')?.value.trim()||f.name;
   f.contractType=document.getElementById('ed_type')?.value||f.contractType;

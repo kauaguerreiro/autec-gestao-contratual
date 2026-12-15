@@ -11,10 +11,10 @@ function paletteItems(){
     {k:'Ir para',t:'Todos os arquivos',run:()=>goFiles(),ic:'folder'},
     {k:'Ir para',t:'Vencimentos',run:()=>goVencimentos(),ic:'clock'},
     {k:'Ir para',t:'Relatórios',run:()=>goRelatorios(),ic:'chart'},
-    {k:'Ação',t:'Nova pasta',run:()=>{ if(S.view!=='folder'&&S.view!=='files') goFiles(); setTimeout(openNewFolderModal,200); },ic:'plus'},
+    {k:'Ação',t:newFolderLabel(),run:()=>{ if(S.view!=='folder'&&S.view!=='files') goFiles(); setTimeout(openNewFolderModal,200); },ic:'plus'},
     {k:'Ação',t:'Carregar contratos',run:()=>{ if(S.view!=='folder'&&S.view!=='files') goFiles(); setTimeout(triggerUpload,200); },ic:'upload'},
     {k:'Ação',t:'Exportar relatório Excel',run:()=>exportAllReport(),ic:'down'},
-    {k:'Ação',t:'Integração com IA',run:()=>openAISettings(),ic:'spark'},
+    {k:'Ação',t:'Leitura por IA',run:()=>openAISettings(),ic:'spark'},
   ];
   if(API.online) nav.push({k:'Ação',t:'Minha conta e administração',run:()=>openAccount(),ic:'user'});
   const folders=[];
@@ -46,13 +46,13 @@ function filterPalette(q){
   else items=items.slice(0,40);
   PAL.items=items.slice(0,40); PAL.sel=0; renderPalette(q);
 }
-const PAL_IC={grid:'▦',folder:'📁',clock:'◷',chart:'▤',plus:'+',upload:'⇪',down:'⇩',spark:'✦',user:'◉',doc:'📄'};
+const PAL_IC={grid:'▦',folder:'▭',clock:'◷',chart:'▤',plus:'+',upload:'⇪',down:'⇩',spark:'✦',user:'◉',doc:'▯'};
 function renderPalette(q){
   const el=document.getElementById('palList'); if(!el) return;
   if(!PAL.items.length){ el.innerHTML=`<div class="pal-empty">Nada encontrado para “${esc(q)}”.</div>`; return; }
   let lastK='';
   el.innerHTML=PAL.items.map((it,i)=>{
-    const head=it.k!==lastK?`<div class="pal-group">${it.k==='Contrato'?'Contratos':it.k==='Pasta'?'Pastas':it.k==='Ação'?'Ações':'Navegação'}</div>`:''; lastK=it.k;
+    const head=it.k!==lastK?`<div class="pal-group">${it.k==='Contrato'?'Contratos':it.k==='Pasta'?'Espaços e pastas':it.k==='Ação'?'Ações':'Navegação'}</div>`:''; lastK=it.k;
     return head+`<button class="pal-item ${i===PAL.sel?'on':''}" data-i="${i}" onmouseenter="palHover(${i})" onclick="runPalette(${i})">
       ${it.k==='Contrato'?FILE_SVG('pdf',16):it.k==='Pasta'?FOLDER_SVG(17):`<span class="pal-ic">${PAL_IC[it.ic]||'›'}</span>`}
       <span class="pal-main"><span class="pal-t">${esc(it.t)}</span>${it.sub?`<span class="pal-sub">${esc(it.sub)}</span>`:''}</span>

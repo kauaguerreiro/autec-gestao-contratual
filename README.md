@@ -1,6 +1,6 @@
-# Autec — Gestão Contratual
+# Autec — Gestão de contratos
 
-🔗 **Demonstração online:** https://kauaguerreiro.github.io/autec-gestao-contratual/ (modo local — dados ficam no seu navegador)
+**Demonstração online:** https://kauaguerreiro.github.io/autec-gestao-contratual/ (modo local — dados ficam no seu navegador)
 
 Plataforma para organizar contratos, aditivos e distratos por **Unidade › Região › Fornecedor**, acompanhar vencimentos e gerar relatórios. Os contratos são lidos automaticamente por **IA (Claude, da Anthropic)**, que extrai valor mensal, vigência, data e forma de pagamento, partes e CNPJ.
 
@@ -25,7 +25,7 @@ npm run setup     # instala as dependências e cria backend/.env
 npm run dev       # inicia em http://localhost:3000
 ```
 
-Abra **http://localhost:3000**, clique em **Criar conta** — o primeiro cadastro vira **administrador**.
+Abra **http://localhost:3000**, clique em **Criar conta**. O primeiro cadastro vira **administrador**.
 Administradores gerenciam usuários, redefinem senhas e consultam a auditoria pelo ícone de engrenagem no rodapé do menu.
 Para ativar a leitura por IA, coloque sua chave em `backend/.env` (`ANTHROPIC_API_KEY=...`) e reinicie.
 

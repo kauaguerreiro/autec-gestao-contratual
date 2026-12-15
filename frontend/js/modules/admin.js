@@ -8,8 +8,8 @@ const AUDIT_LBL={
   'auth.password_changed':'Trocou a própria senha','auth.password_reset':'Redefiniu a senha de um usuário',
   'workspace.save':'Salvou alterações','file.upload':'Enviou um arquivo','ai.message':'Usou a leitura por IA','user.update':'Alterou um usuário',
   'space.save':'Salvou alterações','file.view':'Abriu um arquivo','ai.extract':'Leu um contrato com IA','ai.object':'Resumiu o objeto com IA',
-  'space.share':'Compartilhou uma pasta','space.rename':'Renomeou pasta compartilhada','space.delete':'Excluiu pasta compartilhada',
-  'member.add':'Deu acesso a uma pasta','member.role':'Alterou o acesso de alguém','member.remove':'Removeu o acesso de alguém','member.leave':'Saiu de uma pasta compartilhada',
+  'space.share':'Compartilhou um espaço','space.rename':'Renomeou um espaço compartilhado','space.delete':'Excluiu um espaço compartilhado',
+  'member.add':'Deu acesso a um espaço','member.role':'Alterou o acesso de alguém','member.remove':'Removeu o acesso de alguém','member.leave':'Saiu de um espaço compartilhado',
   'user.approve':'Aprovou uma conta','user.transfer':'Transferiu os arquivos de uma conta','auth.logout_all':'Saiu de todos os aparelhos',
   'auth.terms_accepted':'Aceitou os termos','data.export':'Baixou os próprios dados (LGPD)'
 };
@@ -43,7 +43,7 @@ function renderAccountTab(){
     <div class="modal-err" id="acc_err"></div>
     <div class="modal-actions"><button class="btn-save" onclick="saveOwnPassword()">Salvar nova senha</button></div>
     <div class="acc-section-title" style="margin-top:22px">Privacidade e segurança</div>
-    <p class="acc-note">Seus contratos são privados: só você e as pessoas com quem você compartilhar uma pasta têm acesso. Nem os administradores veem o conteúdo.</p>
+    <p class="acc-note">Seus contratos são privados: só você e as pessoas com quem você compartilhar um espaço têm acesso. Nem os administradores veem o conteúdo.</p>
     <div class="modal-actions" style="flex-wrap:wrap">
       <button class="btn-ghost" onclick="downloadMyData()">Baixar meus dados (LGPD)</button>
       <button class="btn-ghost" onclick="logoutEverywhere()">Sair de todos os aparelhos</button>
@@ -66,7 +66,7 @@ async function saveOwnPassword(){
   err.style.display='none';
   const pp=passProblem(n1); if(pp) return fail(pp+'.');
   if(n1!==n2) return fail('As senhas não coincidem.');
-  try{ await API.changePassword(cur,n1); closeModal(); showToast('Senha alterada com sucesso','var(--green)'); }
+  try{ await API.changePassword(cur,n1); closeModal(); showToast('Senha alterada','var(--green)'); }
   catch(e){ fail(e.message); }
 }
 
@@ -101,7 +101,7 @@ function askTransfer(id){
   const from=USERS_CACHE.find(u=>u.id===id); const me=getSession()?.id;
   const opts=USERS_CACHE.filter(u=>u.active&&!u.pending&&u.id!==id);
   document.getElementById('accBody').innerHTML=`<div class="acc-section-title">Transferir os arquivos de ${esc(from?.name||'')}</div>
-    <p class="acc-note">Use quando a pessoa saiu da empresa. As pastas dela (pessoais e compartilhadas que ela criou) passam para a conta escolhida, que vira dona. A ação fica registrada na auditoria.</p>
+    <p class="acc-note">Use quando a pessoa saiu da empresa. Os espaços dela (pessoais e compartilhados que ela criou) passam para a conta escolhida, que vira dona. A ação fica registrada na auditoria.</p>
     <div class="modal-label">Transferir para</div>
     <select class="modal-input" id="acc_to">${opts.map(u=>`<option value="${u.id}">${esc(u.name)} (${esc(u.email)})${u.id===me?' — você':''}</option>`).join('')}</select>
     <div class="modal-err" id="acc_err"></div>
@@ -109,11 +109,11 @@ function askTransfer(id){
 }
 async function doTransfer(id){
   const to=Number(document.getElementById('acc_to')?.value); const err=document.getElementById('acc_err');
-  try{ const r=await API.transferUser(id,to); showToast(`${r.spaces} pasta${r.spaces!==1?'s':''} transferida${r.spaces!==1?'s':''}`,'var(--green)'); renderUsersTab(); if(to===getSession()?.id) applyWorkspace(await API.loadSpaces()); }
+  try{ const r=await API.transferUser(id,to); showToast(`${r.spaces} espaço${r.spaces!==1?'s':''} transferido${r.spaces!==1?'s':''}`,'var(--green)'); renderUsersTab(); if(to===getSession()?.id) applyWorkspace(await API.loadSpaces()); }
   catch(e){ err.textContent=e.message; err.style.display='block'; }
 }
 async function setUserRole(id,role){ try{ await API.updateUser(id,{role}); showToast('Perfil atualizado','var(--green)'); }catch(e){ showToast(e.message,'var(--red)'); renderUsersTab(); } }
-async function toggleUser(id,active){ try{ await API.updateUser(id,{active}); showToast(active?'Usuário reativado':'Usuário desativado — não consegue mais entrar','var(--green)'); renderUsersTab(); }catch(e){ showToast(e.message,'var(--red)'); } }
+async function toggleUser(id,active){ try{ await API.updateUser(id,{active}); showToast(active?'Usuário reativado':'Usuário desativado. Ele não consegue mais entrar.','var(--green)'); renderUsersTab(); }catch(e){ showToast(e.message,'var(--red)'); } }
 function askResetPassword(id,name){
   const body=document.getElementById('accBody');
   body.innerHTML=`<div class="acc-section-title">Nova senha para ${esc(name)}</div>

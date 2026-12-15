@@ -77,7 +77,7 @@ async function renderPreview(f){
 // ══════════════════════════════════════════════
 async function openDocument(id){
   const f=findFile(id); if(!f) return;
-  if(!f.hasBlob){showToast('Documento de exemplo — não há arquivo anexado','var(--amber)'); return;}
+  if(!f.hasBlob){showToast('Documento de exemplo, sem arquivo anexado','var(--amber)'); return;}
   const isPdf=(f.type||'pdf')==='pdf';
   const win=isPdf?window.open('','_blank'):null;
   try{
@@ -104,8 +104,8 @@ function saveDrawer(id){
   if(!guardEditFile(id)) return;
   const v=x=>(document.getElementById(x)?.value||'').trim();
   const start=parseDateInput(v('dr_start')), end=parseDateInput(v('dr_end'));
-  if(start===null){showToast('Data de início inválida — use DD/MM/AAAA','var(--red)'); document.getElementById('dr_start')?.focus(); return;}
-  if(end===null){showToast('Data de término inválida — use DD/MM/AAAA','var(--red)'); document.getElementById('dr_end')?.focus(); return;}
+  if(start===null){showToast('Data de início inválida. Use DD/MM/AAAA.','var(--red)'); document.getElementById('dr_start')?.focus(); return;}
+  if(end===null){showToast('Data de término inválida. Use DD/MM/AAAA.','var(--red)'); document.getElementById('dr_end')?.focus(); return;}
   if(start!=='—'&&end!=='—'&&end<start){showToast('A data de término é anterior ao início','var(--red)'); return;}
   f.startDate=start; f.endDate=end;
   f.value=v('dr_value')||'—'; {const pd=v('dr_payday').replace(/^dia\s*/i,''); f.payDay=pd&&pd!=='—'?pd:'—';} f.payment=normalizePayment(v('dr_payment'));

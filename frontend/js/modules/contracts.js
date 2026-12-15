@@ -11,7 +11,7 @@ function renderContractTable(files, container, opts={}){
     container.innerHTML=`<div class="empty fade-in">
       <div class="empty-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6z" stroke="currentColor" stroke-width="1.4"/><path d="M14 2v6h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></div>
       <div class="empty-title">${opts.emptyTitle||'Nenhum documento'}</div>
-      <div class="empty-sub">${opts.emptySub||'Arraste arquivos ou clique em Upload para adicionar contratos'}</div>
+      <div class="empty-sub">${opts.emptySub||'Arraste arquivos para cá ou use Carregar.'}</div>
     </div>`; return;
   }
 
@@ -147,7 +147,7 @@ function statusNote(f){
   const box=(bg,bd,c,html)=>`<div class="status-note" style="background:${bg};border-color:${bd};color:${c}">${html}</div>`;
   if(s==='expired'){const t=terminationDoc(f);
     return box('var(--s3)','var(--b2)','var(--t2)',t&&t.id!==f.id?`<strong>Encerrado por distrato</strong><span class="sn-link" onclick="selectFile('${t.id}')">${esc(t.name)}${t.startDate&&t.startDate!=='—'?' · '+fmtDate(t.startDate):''}</span>`:`<strong>${f.contractType==='Distrato'?'Documento de encerramento':'Encerrado'}</strong>`);}
-  if(s==='overdue') return box('var(--rd)','var(--rb)','var(--red)',`<strong>Vencido — ${daysLabel(d).replace('Venceu','venceu')}</strong><span>Término em ${fmtDate(end)}${ext}. Nenhum distrato ou resilição vinculado.</span>`);
+  if(s==='overdue') return box('var(--rd)','var(--rb)','var(--red)',`<strong>${daysLabel(d)}</strong><span>Término em ${fmtDate(end)}${ext}. Nenhum distrato ou resilição vinculado.</span>`);
   if(s==='expiring') return box('var(--ad)','var(--ab)','var(--amber)',`<strong>${daysLabel(d)}</strong><span>Término em ${fmtDate(end)}${ext}</span>`);
   if(ext) return box('var(--gd)','var(--gb)','var(--green)',`<strong>Vigente</strong><span>Término em ${fmtDate(end)}${ext}</span>`);
   return '';
@@ -192,7 +192,7 @@ function openFileDrawer(f){
       <div class="cd-section-title">Documentos vinculados</div>
       ${idsCaption}
       ${unreadHtml}
-      <div style="font-size:12px;color:var(--t3);padding:8px 0">${unread.length?'':ids.length?'Nenhum outro documento com o mesmo CNPJ.':'CNPJ não identificado neste documento — leia com a IA ou preencha nas partes envolvidas.'}</div>
+      <div style="font-size:12px;color:var(--t3);padding:8px 0">${unread.length?'':ids.length?'Nenhum outro documento com o mesmo CNPJ.':'CNPJ não identificado. Leia com a IA ou preencha nas partes.'}</div>
     </div>`;
 
   const confPct=Math.round((f.confidence||0)*100);
@@ -500,7 +500,7 @@ function startUpload(entries){
   const valid=entries.filter(e=>ACCEPT_RE.test(e.file.name));
   const ignored=entries.length-valid.length;
   if(!valid.length){
-    showToast(ignored?'Formato não suportado — envie PDF, DOC ou DOCX':'Nenhum arquivo encontrado','var(--red)');
+    showToast(ignored?'Formato não suportado. Use PDF, DOC ou DOCX.':'Nenhum arquivo encontrado','var(--red)');
     return;
   }
   const count=valid.length;
@@ -508,7 +508,7 @@ function startUpload(entries){
   const fill=document.getElementById('upFill');
   const pctEl=document.getElementById('upPct');
   const stepEl=document.getElementById('upStep');
-  document.getElementById('upLabel').textContent=`Enviando ${count} arquivo${count>1?'s':''}...`;
+  document.getElementById('upLabel').textContent=`Carregando ${count} arquivo${count>1?'s':''}…`;
   fill.style.width='0%'; pctEl.textContent='0%'; up.classList.add('show');
   (async ()=>{
     const base=curFolderId()||'root';
@@ -532,7 +532,7 @@ function startUpload(entries){
     saveData(); refreshAll();
     setTimeout(()=>{up.classList.remove('show'); fill.style.width='0%';},400);
     const where=base==='root'?'Todos os arquivos':(findFolder(base)?.name||'');
-    let msg=`${count} arquivo${count>1?'s':''} enviado${count>1?'s':''} para ${where} · `+(aiOn?'a IA está lendo os contratos':'configure a IA para extrair os dados');
+    let msg=`${count} arquivo${count>1?'s':''} carregado${count>1?'s':''} em ${where} · `+(aiOn?'a IA está lendo os contratos':'configure a IA para extrair os dados');
     if(ignored) msg+=` · ${ignored} ignorado${ignored>1?'s':''}`;
     showToast(msg,'var(--blue)');
     if(aiOn) created.filter(r=>r.hasBlob).forEach(r=>enqueueAI(r.id));
