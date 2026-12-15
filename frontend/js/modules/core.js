@@ -4,8 +4,8 @@ const S = {
   folder: null,
   file: null,
   sort: 'nome',
-  view: 'dashboard',
-  prevView: 'dashboard',
+  view: 'planilhas',
+  prevView: 'planilhas',
   search: '',
   expandedFolders: new Set(),
   drawerMode: null,
@@ -121,79 +121,34 @@ const ICONS={
   folder:`<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2 4a1 1 0 011-1h3l2 2h5a1 1 0 011 1v6a1 1 0 01-1 1H3a1 1 0 01-1-1V4z" stroke="currentColor" stroke-width="1.3"/></svg>`
 };
 
-function buildNavTree(nodes,level=0){
-  return nodes.map(n=>{
-    const hasC=n.children&&n.children.length>0;
-    const isExp=S.expandedFolders.has(n.id);
-    const cnt=countFiles(n.id);
-    const isAct=S.folder===n.id;
-    const icon=ICONS[n.icon||'folder'];
-    let html=`<div class="tree-group">
-      <div class="tree-parent ${isAct?'active':''}" onclick="selectFolder('${n.id}')" ondragover="dndOver(event,'${n.id}')" ondragleave="dndLeave(event)" ondrop="dndDrop(event,'${n.id}')">
-        <span class="tree-arrow ${hasC&&isExp?'open':''}" onclick="toggleExpand(event,'${n.id}')">
-          ${hasC?`<svg width="7" height="7" viewBox="0 0 8 8" fill="none"><path d="M2 1l4 3-4 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`:'<span style="width:7px;display:inline-block"></span>'}
-        </span>
-        <span class="tree-icon" style="color:${isAct?'var(--gold)':'var(--t3)'}">${icon}</span>
-        <span class="tree-label">${esc(n.name)}</span>
-        ${n.space?`<span class="tree-shared" title="${n.space.role==='owner'?'Você compartilhou esta pasta':'Compartilhada por '+esc(n.space.owner||'')+' · '+(ROLE_LBL[n.space.role]||'')}">${n.space.role==='viewer'?IC_EYE:IC_SHARE}</span>`:''}
-        ${cnt>0?`<span class="tree-count">${cnt}</span>`:''}
-        <span class="tree-item-actions" onclick="event.stopPropagation()">
-          <button class="tree-action-btn" title="Renomear" onclick="openEditFolderModal('${n.id}')">
-            <svg width="10" height="10" viewBox="0 0 14 14" fill="none"><path d="M9.5 2.5l2 2L4 12H2v-2L9.5 2.5z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <button class="tree-action-btn del" title="Excluir" onclick="confirmDeleteFolder('${n.id}')">
-            <svg width="10" height="10" viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M5 3.5V2.5a.5.5 0 01.5-.5h3a.5.5 0 01.5.5v1M11 3.5l-.8 8a1 1 0 01-1 .9H4.8a1 1 0 01-1-.9L3 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-        </span>
-      </div>`;
-    if(hasC&&isExp){
-      html+=`<div class="tree-children">`;
-      n.children.forEach(c=>{
-        const cAct=S.folder===c.id;
-        const cCnt=countFiles(c.id);
-        if(c.children&&c.children.length>0){
-          html+=buildNavTree([c],level+1);
-        } else {
-          html+=`<div class="tree-child ${cAct?'active':''}" onclick="selectFolder('${c.id}')" ondragover="dndOver(event,'${c.id}')" ondragleave="dndLeave(event)" ondrop="dndDrop(event,'${c.id}')">
-            <span class="tree-child-dot"></span>
-            <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.name)}</span>
-            ${cCnt>0?`<span class="tree-count">${cCnt}</span>`:''}
-            <span class="tree-item-actions" onclick="event.stopPropagation()">
-              <button class="tree-action-btn" title="Renomear" onclick="openEditFolderModal('${c.id}')">
-                <svg width="10" height="10" viewBox="0 0 14 14" fill="none"><path d="M9.5 2.5l2 2L4 12H2v-2L9.5 2.5z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </button>
-              <button class="tree-action-btn del" title="Excluir" onclick="confirmDeleteFolder('${c.id}')">
-                <svg width="10" height="10" viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M5 3.5V2.5a.5.5 0 01.5-.5h3a.5.5 0 01.5.5v1M11 3.5l-.8 8a1 1 0 01-1 .9H4.8a1 1 0 01-1-.9L3 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </button>
-            </span>
-          </div>`;
-        }
-      });
-      html+=`</div>`;
-    }
-    html+=`</div>`;
-    return html;
+// ── ACESSO RÁPIDO (lateral) ──
+// A lateral não lista a árvore de pastas: as pastas são navegadas na área principal, como no OneDrive.
+// Aqui ficam só os últimos espaços/pastas abertos, no máximo 5.
+const RECENT_KEY='autec_recent_folders';
+function recentFolders(){ try{ return (JSON.parse(LS.getItem(RECENT_KEY)||'[]')||[]).filter(id=>findFolder(id)).slice(0,5); }catch(e){ return []; } }
+function rememberFolder(id){ if(!id) return; try{ LS.setItem(RECENT_KEY,JSON.stringify([id,...recentFolders().filter(x=>x!==id)].slice(0,5))); }catch(e){} }
+function buildQuickAccess(){
+  return recentFolders().map(id=>{
+    const n=findFolder(id), path=getFolderPath(id)||[], parent=path.slice(0,-1).map(x=>x.name).join(' / ');
+    const act=S.view==='folder'&&S.folder===id;
+    return `<div class="qa-item ${act?'active':''}" onclick="selectFolder('${id}')" title="${esc(path.map(x=>x.name).join(' / '))}" ondragover="dndOver(event,'${id}')" ondragleave="dndLeave(event)" ondrop="dndDrop(event,'${id}')">
+      <span class="qa-ico">${ICONS.folder}</span>
+      <span class="qa-text"><span class="qa-name">${esc(n.name)}</span>${parent?`<span class="qa-path">${esc(parent)}</span>`:''}</span>
+      ${n.space?`<span class="tree-shared">${n.space.role==='viewer'?IC_EYE:IC_SHARE}</span>`:''}
+    </div>`;
   }).join('');
 }
 
-function filterTree(nodes,term){
-  return nodes.reduce((a,n)=>{const ch=filterTree(n.children||[],term); const m=n.name.toLowerCase().includes(term); if(m||ch.length>0){a.push({...n,children:ch}); if(ch.length>0) S.expandedFolders.add(n.id);} return a;},[]);
-}
 function renderNav(){
-  const nodes=S.search?filterTree(DATA.folders,S.search):DATA.folders;
-  document.getElementById('navTree').innerHTML=nodes.length?buildNavTree(nodes):(S.search?'<div style="padding:8px 14px;font-size:11.5px;color:var(--t3)">Nenhum espaço encontrado</div>':'');
+  const html=buildQuickAccess();
+  document.getElementById('navTree').innerHTML=html;
+  document.getElementById('navQaLabel')?.classList.toggle('hidden',!html);
   updateNavActive();
 }
 function updateNavActive(){
-  const map={dashboard:'navDash',vencimentos:'navVenc',relatorios:'navRel',files:'navFiles',folder:'navFiles'};
+  const map={vencimentos:'navVenc',relatorios:'navRel',planilhas:'navPlan',files:'navFiles',folder:'navFiles'};
   document.body.classList.toggle('explorer',S.view==='files'||S.view==='folder');
-  ['navDash','navVenc','navRel','navFiles'].forEach(id=>document.getElementById(id)?.classList.toggle('active',map[S.view]===id));
-}
-
-function toggleExpand(e,id){
-  e.stopPropagation();
-  S.expandedFolders.has(id)?S.expandedFolders.delete(id):S.expandedFolders.add(id);
-  renderNav();
+  ['navVenc','navRel','navPlan','navFiles'].forEach(id=>document.getElementById(id)?.classList.toggle('active',map[S.view]===id));
 }
 
 // ── FOLDER NAVIGATION ──
@@ -205,15 +160,15 @@ function selectFolder(id){
   closeNav();
   if(id&&id===S.folder&&S.view==='folder') return;
   clearSearch(); if(S.sel) S.sel.clear();
-  S.view=id?'folder':'dashboard';
+  S.view=id?'folder':'planilhas'; if(!id) S.sheet=null;
   S.folder=id; S.file=null; S.bannerDismissed=false;
-  if(id) S.expandedFolders.add(id);
+  if(id){ S.expandedFolders.add(id); rememberFolder(id); }
   renderNav(); renderBreadcrumb(); renderWorkspace(); closeDrawer();
 }
 function toggleNav(){document.body.classList.toggle('nav-open');}
 function closeNav(){document.body.classList.remove('nav-open');}
 function goView(v){closeNav(); clearSearch(); if(S.sel) S.sel.clear(); S.view=v; S.folder=null; S.file=null; S.bannerDismissed=false; renderNav(); renderBreadcrumb(); renderWorkspace(); closeDrawer();}
-function goHome(){goView('dashboard');}
+function goHome(){goPlanilhas();}
 function goVencimentos(){goView('vencimentos');}
 function goRelatorios(){goView('relatorios');}
 function refreshAll(){renderNav(); renderBreadcrumb(); renderWorkspace(); updateExpiringCount();}
@@ -227,10 +182,12 @@ function updateExpiringCount(){
 function renderBreadcrumb(){
   const nb=document.querySelector('#tbNewFolder span'); if(nb) nb.textContent=newFolderLabel();
   const el=document.getElementById('breadcrumb');
-  const titles={dashboard:'Visão geral',vencimentos:'Vencimentos',relatorios:'Relatórios',search:'Resultados da busca',files:'Todos os arquivos'};
+  const titles={vencimentos:'Vencimentos',relatorios:'Relatórios',planilhas:'Painel de controle',search:'Resultados da busca',files:'Todos os arquivos'};
+  const cs=S.view==='planilhas'&&S.sheet&&typeof shFind==='function'&&shFind(S.sheet);
+  if(cs){el.innerHTML=`<span class="bc-item" onclick="goHome()">Início</span><span class="bc-sep">›</span><span class="bc-item" onclick="goPlanilhas()">Painel de controle</span><span class="bc-sep">›</span><span class="bc-item last">${esc(cs.sh.name)}</span>`; return;}
   if(S.view==='files'||S.view==='folder'){el.innerHTML=`<span class="bc-item last">Arquivos</span>`; return;}
   if(S.view!=='folder'||!S.folder){
-    el.innerHTML=S.view==='dashboard'?`<span class="bc-item last">Visão geral</span>`:`<span class="bc-item" onclick="goHome()">Início</span><span class="bc-sep">›</span><span class="bc-item last">${titles[S.view]||''}</span>`;
+    el.innerHTML=S.view==='planilhas'?`<span class="bc-item last">Painel de controle</span>`:`<span class="bc-item" onclick="goHome()">Início</span><span class="bc-sep">›</span><span class="bc-item last">${titles[S.view]||''}</span>`;
     return;
   }
   const path=getFolderPath(S.folder)||[];
@@ -250,19 +207,19 @@ function renderWorkspace(){
   if(S.view==='search') renderSearch(el);
   else if(S.view==='vencimentos') renderVencimentos(el);
   else if(S.view==='relatorios') renderRelatorios(el);
+  else if(S.view==='planilhas') renderPlanilhas(el);
   else if(S.view==='files'||(S.view==='folder'&&S.folder&&findFolder(S.folder))){ renderExplorer(el); el.insertAdjacentHTML('afterbegin',explorerHead()); return; }
-  else {S.view='dashboard'; S.folder=null; renderDashboard(el);}
-  if(S.view!=='dashboard'&&S.view!=='relatorios') el.insertAdjacentHTML('afterbegin',pageHead());
+  else {S.view='planilhas'; S.folder=null; S.sheet=null; renderPlanilhas(el);}
+  if(S.view!=='relatorios'&&S.view!=='planilhas') el.insertAdjacentHTML('afterbegin',pageHead());
 }
 
 function pageHead(){
   const hoje=new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'});
   let t='',sub='';
-  if(S.view==='dashboard'){t='Visão geral'; sub='Resumo dos contratos.';}
-  else if(S.view==='vencimentos'){t='Vencimentos'; sub='Prazos e alertas de vencimento.';}
+  if(S.view==='vencimentos'){t='Vencimentos'; sub='Prazos e alertas de vencimento.';}
   else if(S.view==='relatorios'){t='Relatórios'; sub='Carteira por unidade, região e fornecedor: contratos ativos, vencidos e encerrados.';}
   else if(S.view==='search'){t='Resultados da busca'; sub='Contratos que correspondem ao termo pesquisado.';}
   else { const f=findFolder(S.folder); const p=(getFolderPath(S.folder)||[]).slice(0,-1).map(n=>n.name).join(' / ');
     t=f?f.name:''; sub=p?`Em ${p}`:'Espaço de trabalho'; }
-  return `<div class="page-head"><div><h1 class="page-title">${esc(t)}</h1><div class="page-sub">${esc(sub)}</div></div><div class="page-meta">${hoje}</div></div>`;
+  return `<div class="page-head"><div><h1 class="page-title">${esc(t)}</h1><div class="page-sub">${esc(sub)}</div></div>${S.view==='vencimentos'?`<button class="tb-btn tb-btn-primary" onclick="openAvisos()"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 6.5a4 4 0 018 0c0 3.5 1.5 4.5 1.5 4.5h-11S4 10 4 6.5zM6.5 13.5a1.6 1.6 0 003 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Avisos de vencimento</span></button>`:`<div class="page-meta">${hoje}</div>`}</div>`;
 }

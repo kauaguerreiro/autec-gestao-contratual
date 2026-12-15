@@ -88,45 +88,106 @@ function selectFile(id){
 }
 
 /**
- * Histórico do contrato: contrato principal → aditivos → distrato, em ordem de data,
- * com a evolução do valor mensal e da vigência (mesmo CNPJ das partes).
+ * Histórico do contrato: o contrato principal, os aditivos e o distrato ligados a ele
+ * (automático pelo CNPJ ou feito à mão) e os registros que a equipe anota, em ordem de data.
  */
+function chainRoot(f){ return f.contractType==='Principal'?f:(parentOf(f)||f); }
+function chainOf(f){ const root=chainRoot(f); return [root,...childrenOf(root.id)]; }
 function contractHistoryHtml(f){
-  const chain=[f,...relatedDocs(f)];
-  if(chain.length<2) return '';
-  const key=d=>(d.startDate&&d.startDate!=='—'?d.startDate:(d.updatedAt||'9999'));
+  const root=chainRoot(f), docs=chainOf(f), can=canEditFile(root.id);
+  const notes=Array.isArray(root.history)?root.history:[];
+  const isChild=f.contractType!=='Principal';
+  const linkBox=histLinkBox(f,root,can);
+  if(docs.length<2&&!notes.length&&root.contractType!=='Principal') return linkBox?`<div class="cd-section"><div class="cd-section-title">Histórico do contrato</div>${linkBox}</div>`:'';
   const ord={Principal:0,Aditivo:1,Distrato:2};
-  chain.sort((a,b)=>key(a).localeCompare(key(b))||(ord[a.contractType]??3)-(ord[b.contractType]??3));
-  const vals=chain.map(d=>parseVal(d.value));
+  const dateOf=d=>d.startDate&&d.startDate!=='—'?d.startDate:String(d.uploadedAt||d.updatedAt||'9999').slice(0,10);
+  const docsSorted=docs.slice().sort((a,b)=>dateOf(a).localeCompare(dateOf(b))||(ord[a.contractType]??3)-(ord[b.contractType]??3));
+  const vals=docsSorted.map(d=>parseVal(d.value));
   const firstV=vals.find(v=>v>0)||0, lastV=[...vals].reverse().find(v=>v>0)||0;
   const pct=firstV&&lastV&&firstV!==lastV?((lastV/firstV-1)*100):null;
-  const ends=chain.map(d=>d.endDate).filter(d=>d&&d!=='—').sort();
-  const lastEnd=ends.length?ends[ends.length-1]:null;
-  const nAd=chain.filter(d=>d.contractType==='Aditivo').length, dist=chain.find(d=>d.contractType==='Distrato');
-  let prev=0;
-  const items=chain.map((d,i)=>{
-    const v=parseVal(d.value); let delta='';
-    if(v>0&&prev>0&&v!==prev){const p=(v/prev-1)*100; delta=`<span class="hx-delta ${p>0?'up':'down'}">${p>0?'▲':'▼'} ${Math.abs(p).toLocaleString('pt-BR',{maximumFractionDigits:1})}%</span>`;}
-    if(v>0) prev=v;
-    const cur=d.id===f.id;
+  const lastEnd=effEnd(root)!=='—'?effEnd(root):null;
+  const nAd=docs.filter(d=>d.contractType==='Aditivo').length, dist=docs.find(d=>d.contractType==='Distrato');
+  // valor e vigência mudam em ordem de data: calcula o que cada documento alterou
+  let prevV=0, prevEnd=null; const change={};
+  docsSorted.forEach(d=>{ const v=parseVal(d.value), e=d.endDate&&d.endDate!=='—'?d.endDate:null, c=[];
+    if(v>0&&prevV>0&&v!==prevV){ const p=(v/prevV-1)*100; c.push(`<span class="hx-delta ${p>0?'up':'down'}">${p>0?'▲':'▼'} ${Math.abs(p).toLocaleString('pt-BR',{maximumFractionDigits:1})}%</span>`); }
+    if(e&&prevEnd&&e>prevEnd&&d.contractType==='Aditivo') c.push(`<span class="hx-ext">prorrogou até ${fmtDate(e)}</span>`);
+    change[d.id]=c.join(''); if(v>0) prevV=v; if(e&&(!prevEnd||e>prevEnd)) prevEnd=e; });
+  const events=[...docsSorted.map(d=>({k:'doc',date:dateOf(d),d})),...notes.map(n=>({k:'note',date:n.date||String(n.at||'').slice(0,10),n}))]
+    .sort((a,b)=>a.date.localeCompare(b.date)||(a.k==='doc'?-1:1));
+  const items=events.map((ev,i)=>{
+    if(ev.k==='note'){ const n=ev.n;
+      return `<li class="hx-item t-nota" style="--i:${i}"><span class="hx-dot"></span><div class="hx-body">
+        <div class="hx-top"><span class="hx-date">${n.date?fmtDate(n.date):'Sem data'}</span><span class="hx-tag">Registro</span>${can?`<button class="hx-del" title="Apagar registro" onclick="event.stopPropagation();histDelNote('${root.id}','${n.id}')">×</button>`:''}</div>
+        <div class="hx-note">${esc(n.text)}</div>${n.by?`<div class="hx-meta"><span>${esc(n.by)}</span></div>`:''}</div></li>`; }
+    const d=ev.d, v=parseVal(d.value), cur=d.id===f.id;
     return `<li class="hx-item ${cur?'cur':''} t-${(d.contractType||'').toLowerCase()}" style="--i:${i}" ${cur?'':`onclick="selectFile('${d.id}')"`}>
       <span class="hx-dot"></span>
       <div class="hx-body">
-        <div class="hx-top"><span class="hx-date">${d.startDate&&d.startDate!=='—'?fmtDate(d.startDate):'Sem data'}</span>${typeBadge(d.contractType)}${cur?'<span class="hx-cur">este documento</span>':''}</div>
+        <div class="hx-top"><span class="hx-date">${d.startDate&&d.startDate!=='—'?fmtDate(d.startDate):'Sem data'}</span>${typeBadge(d.contractType)}${cur?'<span class="hx-cur">este documento</span>':''}${d.linkManual?'<span class="hx-man" title="Ligado à mão">ligado à mão</span>':''}</div>
         <div class="hx-name" title="${esc(d.name)}">${esc(d.name)}</div>
-        <div class="hx-meta">${v>0?`<b>${esc(d.value)}</b>${delta}`:'<span>Sem alteração de valor</span>'}${d.endDate&&d.endDate!=='—'?`<span>· vigência até ${fmtDate(d.endDate)}</span>`:''}</div>
+        <div class="hx-meta">${v>0?`<b>${esc(d.value)}</b>`:'<span>Sem alteração de valor</span>'}${change[d.id]||''}${d.endDate&&d.endDate!=='—'?`<span>· vigência até ${fmtDate(d.endDate)}</span>`:''}</div>
       </div></li>`;
   }).join('');
-  return `<div class="cd-section">
+  return `<div class="cd-section" id="histBox">
     <div class="cd-section-title">Histórico do contrato</div>
-    <div class="hx-summary">
+    ${docs.length>1?`<div class="hx-summary">
       <div><span>Valor inicial</span><b>${firstV?brl(firstV):'—'}</b></div>
       <div><span>Valor atual</span><b>${lastV?brl(lastV):'—'}</b>${pct!==null?`<em class="${pct>0?'up':'down'}">${pct>0?'+':''}${pct.toLocaleString('pt-BR',{maximumFractionDigits:1})}%</em>`:''}</div>
       <div><span>${dist?'Encerrado em':'Vigência até'}</span><b>${dist?(dist.startDate&&dist.startDate!=='—'?fmtDate(dist.startDate):'distrato'):(lastEnd?fmtDate(lastEnd):'—')}</b></div>
-    </div>
+    </div>`:''}
     <ol class="hx-list">${items}</ol>
-    <div class="rel-caption" style="margin-top:6px">${nAd} aditivo${nAd!==1?'s':''}${dist?' · 1 distrato':''} · documentos ligados pelo mesmo CNPJ</div>
+    <div class="rel-caption" style="margin-top:6px">${nAd} aditivo${nAd!==1?'s':''}${dist?' · 1 distrato':''}${notes.length?` · ${notes.length} registro${notes.length!==1?'s':''}`:''}${isChild&&root!==f?` · ligado a <button class="sh-link" onclick="selectFile('${root.id}')">${esc(root.name)}</button>`:''}</div>
+    ${can&&!isChild||can&&root!==f?`<div class="hx-add">
+      <input type="date" id="hxDate" value="${new Date().toISOString().slice(0,10)}" title="Data">
+      <input id="hxText" maxlength="500" placeholder="Registrar no histórico (ex.: proposta de renovação enviada)" onkeydown="if(event.key==='Enter')histAddNote('${root.id}')">
+      <button class="gs-btn" onclick="histAddNote('${root.id}')">Registrar</button></div>`:''}
+    ${linkBox}
   </div>`;
+}
+/** Ligar e desligar aditivos/distratos à mão, quando a ligação automática pelo CNPJ não acerta. */
+function histLinkBox(f,root,can){
+  if(!canEditFile(f.id)) return '';
+  const norm=x=>(x.name||'').toLowerCase();
+  if(f.contractType!=='Principal'){
+    const linked=root!==f;
+    const opts=allFilesList().filter(x=>x.contractType==='Principal'&&x.id!==f.id)
+      .map(x=>({x,sc:(sameParties(f,x)?4:0)+(fileFolderId(x.id)===fileFolderId(f.id)?2:0)}))
+      .sort((a,b)=>b.sc-a.sc||norm(a.x).localeCompare(norm(b.x))).slice(0,300);
+    return `<div class="hx-link"><span>${linked?'Não é deste contrato?':'Este documento não está ligado a nenhum contrato.'}</span>
+      <select onchange="if(this.value)histLink('${f.id}',this.value)"><option value="">${linked?'Ligar a outro contrato…':'Ligar a um contrato…'}</option>${opts.filter(o=>o.x.id!==root.id).map(o=>`<option value="${o.x.id}">${esc(o.x.name.slice(0,70))}${o.sc>=4?' · mesmo CNPJ':''}</option>`).join('')}</select>
+      ${linked?`<button class="sh-link" onclick="histUnlink('${f.id}')">Desligar</button>`:''}</div>`;
+  }
+  const loose=allFilesList().filter(x=>x.contractType!=='Principal'&&x.id!==f.id&&!(x.parentId&&findFile(x.parentId)))
+    .map(x=>({x,sc:(sameParties(f,x)?4:0)+(fileFolderId(x.id)===fileFolderId(f.id)?2:0)}))
+    .sort((a,b)=>b.sc-a.sc||norm(a.x).localeCompare(norm(b.x))).slice(0,300);
+  if(!loose.length) return '';
+  return `<div class="hx-link"><span>Tem um aditivo ou distrato deste contrato que não apareceu aqui?</span>
+    <select onchange="if(this.value)histLink(this.value,'${f.id}')"><option value="">Ligar um documento…</option>${loose.map(o=>`<option value="${o.x.id}">${esc(o.x.name.slice(0,70))} · ${o.x.contractType}${o.sc>=4?' · mesmo CNPJ':''}</option>`).join('')}</select></div>`;
+}
+function histReopen(id){ saveData(); refreshAll(); const f=findFile(id); if(f&&S.file===id) openFileDrawer(f); setTimeout(()=>document.getElementById('histBox')?.scrollIntoView({block:'nearest'}),30); }
+function histLink(childId,parentId){
+  const c=findFile(childId), p=findFile(parentId); if(!c||!p||!canEditFile(childId)) return;
+  c.parentId=p.id; c.linkManual=true; delete c.noAutoLink;
+  histReopen(S.file||childId); showToast(`Ligado a ${p.name.slice(0,50)}`,'var(--green)');
+}
+function histUnlink(childId){
+  const c=findFile(childId); if(!c||!canEditFile(childId)) return;
+  delete c.parentId; delete c.linkManual; c.noAutoLink=true;
+  histReopen(S.file||childId); showToast('Documento desligado do contrato');
+}
+function histAddNote(rootId){
+  const r=findFile(rootId); if(!r||!canEditFile(rootId)) return;
+  const text=(document.getElementById('hxText')?.value||'').trim(); if(!text){ document.getElementById('hxText')?.focus(); return; }
+  const date=document.getElementById('hxDate')?.value||new Date().toISOString().slice(0,10);
+  r.history=Array.isArray(r.history)?r.history:[];
+  r.history.push({id:'hx_'+Date.now().toString(36),date,text:text.slice(0,500),by:getSession()?.name||'',at:new Date().toISOString()});
+  histReopen(S.file||rootId);
+}
+function histDelNote(rootId,id){
+  const r=findFile(rootId); if(!r||!canEditFile(rootId)) return;
+  r.history=(r.history||[]).filter(n=>n.id!==id); if(!r.history.length) delete r.history;
+  histReopen(S.file||rootId);
 }
 
 function statusNote(f){
@@ -145,7 +206,8 @@ function openFileDrawer(f){
   drawer.className='drawer open';
   document.getElementById('drawerTitle').textContent='Detalhamento do contrato';
 
-  const related=relatedDocs(f);
+  const inChain=new Set(chainOf(f).map(x=>x.id));
+  const related=relatedDocs(f).filter(x=>!inChain.has(x.id));
   const ids=[...partyIds(f)];
   const fmtId=d=>d.length===14?d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,'$1.$2.$3/$4-$5'):d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');
   const idsCaption=ids.length?`<div class="rel-caption">Documentos com o mesmo CNPJ: ${ids.map(fmtId).join(' · ')}</div>`:'';
@@ -161,7 +223,7 @@ function openFileDrawer(f){
     </div>`:'';
   const relatedHtml=related.length?`
     <div class="cd-section">
-      <div class="cd-section-title">Documentos vinculados</div>
+      <div class="cd-section-title">Outros documentos do mesmo CNPJ</div>
       ${idsCaption}
       ${unreadHtml}
       <div class="related-list">
@@ -175,7 +237,7 @@ function openFileDrawer(f){
       </div>
     </div>`:
     `<div class="cd-section">
-      <div class="cd-section-title">Documentos vinculados</div>
+      <div class="cd-section-title">Outros documentos do mesmo CNPJ</div>
       ${idsCaption}
       ${unreadHtml}
       <div style="font-size:12px;color:var(--t3);padding:8px 0">${unread.length?'':ids.length?'Nenhum outro documento com o mesmo CNPJ.':'CNPJ não identificado. Leia com a IA ou preencha nas partes.'}</div>
@@ -221,6 +283,10 @@ function openFileDrawer(f){
       </div>
 
       ${confHtml}
+      ${typeof shDrawerBlock==='function'?shDrawerBlock(f):''}
+      ${typeof agendaForFile==='function'?agendaForFile(f):''}
+      ${typeof gestaoHtml==='function'&&(!f.contractType||f.contractType==='Principal')?gestaoHtml({file:f.id}):''}
+      ${typeof pagHtml==='function'?pagHtml(f):''}
 
       ${f.hasBlob?`
       <div class="doc-preview" title="Passe o mouse e role para ler">
@@ -447,7 +513,7 @@ async function collectDropped(dt){
 function triggerUpload(){
   if(!guardEdit(curFolderId()||'root')) return;
   const inp=document.createElement('input');
-  inp.type='file'; inp.multiple=true; inp.accept='.pdf,.doc,.docx';
+  inp.type='file'; inp.multiple=true; inp.accept='.pdf,.doc,.docx,.xlsx,.xls,.csv';
   inp.style.cssText='position:fixed;top:-9999px;left:-9999px;opacity:0';
   document.body.appendChild(inp);
   inp.onchange=()=>{const list=Array.from(inp.files||[]); inp.remove(); if(list.length) startUpload(list.map(file=>({file,path:[]})));};
@@ -463,11 +529,19 @@ function ensureSubfolder(parentId,name){
 }
 
 function startUpload(entries){
+  // planilhas (Excel/CSV) vão para a importação de planilha; documentos seguem como contratos
+  const sheetsIn=entries.filter(e=>SHEET_RE.test(e.file.name));
+  if(sheetsIn.length){
+    if(sheetsIn.length>1) showToast('Importe uma planilha por vez. Abrimos a primeira.','var(--amber)');
+    importDroppedSheet(sheetsIn[0].file);
+    entries=entries.filter(e=>!SHEET_RE.test(e.file.name));
+    if(!entries.length) return;
+  }
   if(!guardEdit(curFolderId()||'root')) return;
   const valid=entries.filter(e=>ACCEPT_RE.test(e.file.name));
   const ignored=entries.length-valid.length;
   if(!valid.length){
-    showToast(ignored?'Formato não suportado. Use PDF, DOC ou DOCX.':'Nenhum arquivo encontrado','var(--red)');
+    showToast(ignored?'Formato não suportado. Use PDF, DOC ou DOCX para contratos, ou Excel/CSV para planilhas.':'Nenhum arquivo encontrado','var(--red)');
     return;
   }
   const count=valid.length;

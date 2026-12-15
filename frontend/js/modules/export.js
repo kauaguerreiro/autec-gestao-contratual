@@ -80,6 +80,30 @@ function reportRows(files){
   });
 }
 
+// Parcelas dos contratos principais do recorte (mesma regra da tela: pagamentos.js)
+const PAY_XST={pago:{fg:'1D7A4D',bg:'E8F4EE'},atrasado:{fg:'B42318',bg:'FDEDEC'},proximo:{fg:'A3620A',bg:'FDF4E4'},aberto:{fg:'2459A8',bg:'EAF0FA'},antes:{fg:'667285',bg:'EEF1F5'}};
+function payReport(files){
+  if(typeof pagSchedule!=='function') return null;
+  const today=todayISO(), list=[];
+  files.filter(f=>f.contractType==='Principal').forEach(f=>{
+    const s=pagSchedule(f); if(s.err) return;
+    const fid=fileFolderId(f.id), path=(!fid||fid==='root')?[]:(getFolderPath(fid)||[]).map(n=>n.name), from=pagFrom(f);
+    s.list.forEach(p=>{ const r=(f.payments||{})[p.key], stt=pagStatus(p,r,from);
+      list.push({name:f.name||'—',space:path.length?path.join(' / '):'Sem pasta',top:path[0]||'Sem pasta',key:p.key,due:xdate(p.due),dueIso:p.due,
+        prev:p.v,st:stt,stLbl:PAG_LBL[stt],paidAt:r?.paid&&r.at?xdate(r.at):null,paid:r?.paid?(r.amount??p.v):null,nf:r?.nf||'',
+        party:(f.parties||[]).filter(x=>x&&x!=='—').slice(-1)[0]||''}); });
+  });
+  if(!list.length) return null;
+  // 6 meses para trás e 6 para frente
+  const now=new Date(), months=[];
+  for(let i=-6;i<=5;i++){ const d=new Date(now.getFullYear(),now.getMonth()+i,1); months.push({key:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`,lbl:MESES[d.getMonth()]+'/'+String(d.getFullYear()).slice(2),prev:0,paid:0,late:0}); }
+  list.forEach(x=>{ const m=months.find(m=>m.key===x.key); if(!m) return; m.prev+=x.prev; if(x.paid!=null) m.paid+=x.paid; if(x.st==='atrasado') m.late+=x.prev; });
+  const tot={paid:list.reduce((t,x)=>t+(x.paid||0),0),late:list.filter(x=>x.st==='atrasado').reduce((t,x)=>t+x.prev,0),
+    lateN:list.filter(x=>x.st==='atrasado').length,next30:list.filter(x=>x.paid==null&&x.dueIso>=today&&daysUntil(x.dueIso)<=30).reduce((t,x)=>t+x.prev,0),
+    diffN:list.filter(x=>x.paid!=null&&Math.abs(x.paid-x.prev)>0.009).length};
+  return {list,months,tot};
+}
+
 // Faixa institucional no topo de cada aba
 function xBand(wb,ws,lastCol,title,subtitle,logoId){
   const L=colL(lastCol);
@@ -259,6 +283,33 @@ function chartTimeline(mk,rows,w,h){
   return c;
 }
 
+function chartPayments(mk,pay,w,h){
+  const {c,g}=chCanvas(mk,w,h,'Pagamentos por mês','Previsto e pago nos últimos 6 meses e previsto para os próximos 6 (contratos do Autec)');
+  const M=pay.months, max=Math.max(1,...M.map(m=>Math.max(m.prev,m.paid)));
+  const left=64, right=w-20, top=78, base=h-46, steps=4;
+  g.font=`400 10px ${CH_FONT}`; g.textAlign='right'; g.textBaseline='middle';
+  for(let i=0;i<=steps;i++){ const val=max*i/steps, y=base-(base-top)*(i/steps);
+    g.strokeStyle=i?'#EEF1F5':'#BCC5D0'; g.lineWidth=1; g.beginPath(); g.moveTo(left,y+.5); g.lineTo(right,y+.5); g.stroke();
+    g.fillStyle='#97A1AF'; g.fillText(moneyShort(val),left-8,y); }
+  const slot=(right-left)/M.length, bw=Math.min(16,slot*0.3), cur=todayISO().slice(0,7);
+  g.textAlign='center';
+  M.forEach((m,i)=>{
+    const cx=left+i*slot+slot/2, future=m.key>cur;
+    const hp=(base-top)*(m.prev/max), hpd=(base-top)*(m.paid/max);
+    g.fillStyle=future?'#D6E2F1':'#BFD0E6'; if(m.prev) g.fillRect(cx-bw-1,base-hp,bw,hp);
+    if(!future){ g.fillStyle='#1F4F8A'; if(m.paid) g.fillRect(cx+1,base-hpd,bw,hpd); }
+    if(m.late){ g.fillStyle='#B42318'; g.beginPath(); g.arc(cx,base-Math.max(hp,hpd)-9,3.5,0,Math.PI*2); g.fill(); }
+    g.textBaseline='top'; g.fillStyle=m.key===cur?'#0F1B2D':'#3B4859'; g.font=`${m.key===cur?700:500} 10px ${CH_FONT}`; g.fillText(m.lbl,cx,base+8);
+  });
+  g.textAlign='left'; g.textBaseline='middle'; g.font=`500 10px ${CH_FONT}`;
+  let lx=w-390; const ly=30;
+  [['#BFD0E6','Previsto'],['#1F4F8A','Pago'],['#B42318','Mês com atraso']].forEach(([col,t],k)=>{
+    g.fillStyle=col; if(k===2){ g.beginPath(); g.arc(lx+5,ly,4,0,Math.PI*2); g.fill(); } else g.fillRect(lx,ly-5,10,10);
+    g.fillStyle='#3B4859'; g.fillText(t,lx+15,ly); lx+=g.measureText(t).width+38; });
+  g.textBaseline='alphabetic';
+  return c;
+}
+
 // Gera as imagens dos gráficos; devolve null se o ambiente não suportar
 function renderReportCharts(files,mk){
   try{
@@ -268,6 +319,7 @@ function renderReportCharts(files,mk){
       status:png(chartStatus(mk,rows,450,270)),
       spaces:png(chartSpaces(mk,rows,450,270)),
       timeline:png(chartTimeline(mk,rows,912,290)),
+      payments:(()=>{ const pay=payReport(files); return pay?png(chartPayments(mk,pay,912,290)):null; })(),
     };
   }catch(e){ console.warn('[Autec] gráficos não gerados',e); return null; }
 }
@@ -333,6 +385,28 @@ function buildReportWorkbook(ExcelJS,files,{scope='Todos os espaços',logo=null,
     for(let k=0;k<n2;k++) rs.getRow(r+k).height=rh;
     rs.addImage(wb.addImage({base64:charts.timeline,extension:'png'}),{tl:{col:1,row:r-1},ext:{width:colPx*8,height:h2},editAs:'oneCell'});
     r+=n2+1;
+    if(charts.payments){
+      for(let k=0;k<n2;k++) rs.getRow(r+k).height=rh;
+      rs.addImage(wb.addImage({base64:charts.payments,extension:'png'}),{tl:{col:1,row:r-1},ext:{width:colPx*8,height:h2},editAs:'oneCell'});
+      r+=n2+1;
+    }
+  }
+
+  // Pagamentos (quadro mensal)
+  const pay=payReport(files);
+  if(pay){
+    r++; xSection(rs,r,2,9,'Pagamentos'); r+=1;
+    const xbrl=n=>(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}).replace(/\u00a0/g,' ');
+    xRow(rs,r,[[2,9,`Pago até hoje: ${xbrl(pay.tot.paid)}   •   Em atraso: ${pay.tot.lateN?`${xbrl(pay.tot.late)} (${pay.tot.lateN} parcela${pay.tot.lateN===1?'':'s'})`:'nada'}   •   Previsto nos próximos 30 dias: ${xbrl(pay.tot.next30)}${pay.tot.diffN?`   •   ${pay.tot.diffN} pagamento(s) com valor diferente do previsto`:''}`,{bold:true,color:pay.tot.lateN?XSTATUS.overdue.fg:XC.navy}]],{fill:XC.tint,height:24}); r++;
+    [[2,3,'Mês','left'],[4,5,'Previsto','right'],[6,7,'Pago','right'],[8,9,'Em atraso','right']]
+      .forEach(([a,b,t,al])=>{ if(b>a) rs.mergeCells(r,a,r,b); for(let k=a;k<=b;k++) xHeaderCell(rs.getCell(r,k),al); rs.getCell(r,a).value=t; });
+    rs.getRow(r).height=22; r++;
+    const cur=todayISO().slice(0,7);
+    pay.months.forEach((m,i)=>{
+      xRow(rs,r,[[2,3,m.lbl+(m.key===cur?' (mês atual)':m.key>cur?' (previsto)':''),{bold:m.key===cur}],[4,5,m.prev,{align:'right',numFmt:XMONEY}],
+        [6,7,m.key>cur?'—':m.paid,{align:'right',numFmt:XMONEY}],[8,9,m.late,{align:'right',numFmt:XMONEY,color:m.late?XSTATUS.overdue.fg:XC.t4,bold:!!m.late}]],
+        {fill:i%2?XC.zebra:XC.white,height:20}); r++; });
+    r++;
   }
 
   // Distribuição por status
@@ -463,6 +537,37 @@ function buildReportWorkbook(ExcelJS,files,{scope='Todos os espaços',logo=null,
 
   ws.autoFilter={from:{row:H,column:1},to:{row:Math.max(H,DN),column:LC}};
   xPage(ws,`${H}:${H}`);
+
+  // ── ABA 3 — PAGAMENTOS (uma linha por parcela) ──
+  if(pay){
+    const pc=[{h:'Contrato',w:40,al:'left'},{h:'Fornecedor',w:28,al:'left'},{h:'Espaço',w:26,al:'left'},{h:'Vencimento',w:12,al:'center'},{h:'Valor previsto',w:16,al:'right'},
+      {h:'Situação',w:16,al:'center'},{h:'Pago em',w:12,al:'center'},{h:'Valor pago',w:16,al:'right'},{h:'Diferença',w:14,al:'right'},{h:'Nota fiscal',w:14,al:'left'}];
+    const PL=pc.length, PN=pay.list.length, P1=H+1, PE=H+PN;
+    const wp=wb.addWorksheet('Pagamentos',{views:[{state:'frozen',ySplit:H,xSplit:1,showGridLines:false}],properties:{tabColor:{argb:argb('1D7A4D')}}});
+    wp.columns=pc.map(c=>({width:c.w}));
+    xBand(wb,wp,PL,'Calendário de Pagamentos',`${subtitle}     •     ${PN} parcela${PN===1?'':'s'}`,logoId);
+    wp.getRow(5).height=6; wp.getRow(H).height=30;
+    pc.forEach((c,i)=>{ const cell=wp.getCell(H,i+1); cell.value=c.h; xHeaderCell(cell,c.al); });
+    pay.list.sort((a,b)=>a.dueIso.localeCompare(b.dueIso)||a.name.localeCompare(b.name)).forEach((x,i)=>{
+      const rr=P1+i, diff=x.paid!=null?x.paid-x.prev:null;
+      const vals=[x.name,x.party||'—',x.space,x.due,x.prev,x.stLbl,x.paidAt,x.paid,{formula:`IF(H${rr}="","",H${rr}-E${rr})`,result:diff??''},x.nf||'—'];
+      wp.getRow(rr).height=Math.max(20,Math.ceil(x.name.length/44)*14+6);
+      vals.forEach((v,j)=>{ const c=wp.getCell(rr,j+1), col=pc[j];
+        c.value=v==null?null:v; c.font=xfont({size:10,bold:j===0,color:j===2?XC.t2:XC.t1});
+        c.alignment={vertical:'middle',horizontal:col.al,wrapText:j<3,indent:col.al==='left'?1:0};
+        c.fill=xfill(i%2?XC.zebra:XC.white); c.border={bottom:xline(XC.line)}; });
+      [4,7].forEach(k=>wp.getCell(rr,k).numFmt='dd/mm/yyyy'); [5,8,9].forEach(k=>wp.getCell(rr,k).numFmt=XMONEY);
+      const sc=wp.getCell(rr,6), p=PAY_XST[x.st]||PAY_XST.aberto; sc.fill=xfill(p.bg); sc.font=xfont({size:9,bold:true,color:p.fg});
+    });
+    const TT=PE+1;
+    for(let k=1;k<=PL;k++){ const c=wp.getCell(TT,k); c.fill=xfill(XC.tint2); c.border={top:xline(XC.primary,'medium'),bottom:xline(XC.primary,'medium')}; c.font=xfont({bold:true,color:XC.navy}); }
+    wp.mergeCells(TT,1,TT,4);
+    wp.getCell(TT,1).value={formula:`"Total — "&SUBTOTAL(103,A${P1}:A${PE})&" parcela(s) exibida(s)"`,result:`Total — ${PN} parcela(s) exibida(s)`}; wp.getCell(TT,1).alignment={vertical:'middle',indent:1};
+    [[5,'E'],[8,'H']].forEach(([k,L])=>{ const c=wp.getCell(TT,k); c.value={formula:`SUBTOTAL(109,${L}${P1}:${L}${PE})`}; c.numFmt=XMONEY; c.alignment={vertical:'middle',horizontal:'right'}; });
+    wp.getRow(TT).height=24;
+    wp.autoFilter={from:{row:H,column:1},to:{row:Math.max(H,PE),column:PL}};
+    xPage(wp,`${H}:${H}`);
+  }
 
   return wb;
 }

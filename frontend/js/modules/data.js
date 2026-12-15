@@ -4,6 +4,8 @@
 const DATA = { folders:[], files:{ root:[] } };
 
 DATA.alerts={};
+DATA.sheets={}; // planilhas de controle por pasta (ver sheets.js)
+DATA.vendors={}; // fornecedores por pasta e CNPJ: documentos com validade (ver gestao.js)
 
 // Remove os dados de exemplo das versões antigas: só aparece o que foi inserido na plataforma.
 const SAMPLE_DOC_IDS=new Set(['c1','c2','c3','c4','c5','c6','c7','c8','c9','c10','c11','c12','c13','c14','c15','c16']);
@@ -35,10 +37,10 @@ function saveData(){
   // modo servidor: envia ao back-end (com pequeno atraso para agrupar alterações)
   if(API.online){ if(API.authed) API.scheduleSave(editableSpaces); return; }
   if(!localUserId) return; // ninguém conectado: nada a salvar
-  try{ LS.setItem(dataKeyFor(localUserId), JSON.stringify({folders:DATA.folders,files:DATA.files,alerts:DATA.alerts})); }
+  try{ LS.setItem(dataKeyFor(localUserId), JSON.stringify({folders:DATA.folders,files:DATA.files,alerts:DATA.alerts,sheets:DATA.sheets,vendors:DATA.vendors})); }
   catch(e){ showToast('Não foi possível salvar os dados neste navegador','var(--red)'); }
 }
-function clearData(){ DATA.folders=[]; DATA.files={root:[]}; DATA.alerts={}; }
+function clearData(){ DATA.folders=[]; DATA.files={root:[]}; DATA.alerts={}; DATA.sheets={}; DATA.vendors={}; }
 function loadData(){
   clearData();
   if(API.online||!localUserId) return; // modo servidor: dados chegam após o login (applyWorkspace)
@@ -49,7 +51,7 @@ function loadData(){
   }
   try{
     const r=JSON.parse(LS.getItem(key)||'null');
-    if(r&&Array.isArray(r.folders)&&r.files){ DATA.folders=r.folders; DATA.files=r.files; DATA.alerts=r.alerts||{}; }
+    if(r&&Array.isArray(r.folders)&&r.files){ DATA.folders=r.folders; DATA.files=r.files; DATA.alerts=r.alerts||{}; DATA.sheets=r.sheets||{}; DATA.vendors=r.vendors||{}; }
   }catch(e){}
   normalizeData();
 }
@@ -61,7 +63,7 @@ function useLocalUser(uid){
   loadData(); relinkAll();
   allFilesList().forEach(f=>{ if(f.processing==='processing'){ if(f.hasBlob&&aiAvailable()) setTimeout(()=>enqueueAI(f.id),800); else f.processing=f.hasBlob?'pending':'done'; } });
   if(localUserId&&aiAvailable()) setTimeout(refineObjects,2000);
-  S.view='dashboard'; S.folder=null; S.file=null;
+  S.view='planilhas'; S.folder=null; S.file=null;
   refreshAll();
 }
 /** Modo local: apaga os contratos e arquivos de uma conta neste navegador. */
@@ -75,13 +77,13 @@ function wipeLocalUserData(uid){
 /** Recebe os espaços do servidor (pessoal + compartilhados) e atualiza a tela. */
 function applyWorkspace(res){
   const ws=mergeSpaces((res&&res.spaces)||[]);
-  DATA.folders=ws.folders; DATA.files=ws.files; DATA.alerts=ws.alerts;
+  DATA.folders=ws.folders; DATA.files=ws.files; DATA.alerts=ws.alerts; DATA.sheets=ws.sheets; DATA.vendors=ws.vendors||{};
   API.setSnapshots(splitSpaces());
   normalizeData();
   relinkAll();
   allFilesList().forEach(f=>{ if(f.processing==='processing'&&f.hasBlob&&canEditFile(f.id)) setTimeout(()=>enqueueAI(f.id),800); });
   if(API.ai) setTimeout(refineObjects,2000);
-  if(S.view==='folder'&&!findFolder(S.folder)){S.view='dashboard'; S.folder=null;}
+  if(S.view==='folder'&&!findFolder(S.folder)){S.view='planilhas'; S.folder=null;}
   refreshAll();
 }
 window.applyWorkspace=applyWorkspace;
