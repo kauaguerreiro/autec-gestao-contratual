@@ -1,7 +1,5 @@
 /* Autec — Leitura de contratos com IA */
-// ══════════════════════════════════════════════
-//  LEITURA DE CONTRATOS COM IA (Claude)
-// ══════════════════════════════════════════════
+// ── LEITURA DE CONTRATOS COM IA (Claude) ──
 const AI_KEY='autec_ai';
 const AI_DEFAULT_MODEL='claude-sonnet-4-6';
 function getAICfg(){try{return JSON.parse(LS.getItem(AI_KEY)||'{}');}catch(e){return {};}}
@@ -35,8 +33,7 @@ Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois e sem blo
 Regras: ignore páginas de log/registro de assinaturas eletrônicas (Clicksign, DocuSign, D4Sign etc.), testemunhas e representantes legais que assinam em nome das partes — liste apenas as pessoas físicas ou jurídicas contratantes. Não invente dados: use null quando a informação não estiver no documento.`;
 
 async function callClaude(content,maxTokens=1000,system=AI_SYSTEM){
-  // modo servidor: a chamada passa pelo back-end, que guarda a chave da Anthropic
-  // modo servidor: só existem chamadas específicas (as instruções ficam no servidor)
+  // modo servidor: o back-end guarda a chave da Anthropic e as instruções
   if(API.online){
     if(system===OBJ_SYSTEM) return serverAI(()=>API.shortObject(content[0].text));
     return serverAI(()=>API.aiTest().then(()=>'{"ok":true}'));
@@ -79,7 +76,7 @@ async function docText(f,blob){
   return text;
 }
 
-// ---------- leitura do arquivo ----------
+// ── leitura do arquivo ──
 function blobToBase64(blob){return new Promise((res,rej)=>{const r=new FileReader(); r.onload=()=>res(String(r.result).split(',')[1]); r.onerror=()=>rej(r.error); r.readAsDataURL(blob);});}
 async function unzipEntry(buf,name){
   const dv=new DataView(buf); let eocd=-1;
@@ -126,7 +123,7 @@ async function buildAIContent(f,blob){
   return [{type:'text',text:`<documento>\n${text.slice(0,180000)}\n</documento>`},ask];
 }
 
-// ---------- padronização de campos ----------
+// ── padronização de campos ──
 // Padrão de formas de pagamento: TED · PIX <tipo de chave> · BOLETO
 const PIX_KEYS=[
   ['PIX CNPJ',/cnpj|\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/i],
@@ -194,7 +191,7 @@ async function refineObjects(){
   } finally { objRefining=false; }
 }
 
-// ---------- aplicação do resultado ----------
+// ── aplicação do resultado ──
 function parseAIJson(txt){
   const clean=txt.replace(/```json|```/g,'').trim();
   const a=clean.indexOf('{'), b=clean.lastIndexOf('}');
@@ -284,7 +281,7 @@ function applyAIResult(f,r){
   f.processing='done'; f.aiError=''; f.aiAt=todayISO(); f.updatedAt=todayISO();
 }
 
-// ---------- fila de processamento ----------
+// ── fila de processamento ──
 const aiQueue=[]; let aiRunning=false, aiConfigPrompted=false;
 function enqueueAI(id){
   const f=findFile(id); if(!f||!f.hasBlob||!canEditFile(id)) return;
@@ -351,9 +348,8 @@ function confirmReprocess(id){
     <div class="modal-actions"><button class="btn-save" onclick="closeModal();retryAI('${id}')">Ler novamente</button><button class="btn-ghost" onclick="closeModal()">Cancelar</button></div>
   </div>`);
 }
-function retryAllFailed(){aiConfigPrompted=false; allFilesList().filter(f=>f.processing==='error'&&f.hasBlob).forEach(f=>enqueueAI(f.id));}
 
-// ---------- configurações ----------
+// ── configurações ──
 function openAISettings(reason){
   if(API.online) return openServerAIInfo(reason);
   const c=getAICfg();

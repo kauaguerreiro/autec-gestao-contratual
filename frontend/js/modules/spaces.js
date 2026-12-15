@@ -1,7 +1,5 @@
 /* Autec — Espaços privados e pastas compartilhadas (modo servidor) */
-// ══════════════════════════════════════════════
-//  ESPAÇOS
-// ══════════════════════════════════════════════
+// ── ESPAÇOS ──
 // No servidor, cada pessoa tem um espaço PESSOAL (só ela vê) e pode receber
 // pastas COMPARTILHADAS por outras pessoas, como leitor ou editor.
 // Na tela, as pastas compartilhadas aparecem como pastas de primeiro nível
@@ -108,7 +106,7 @@ function confirmShareFolder(fid){
 }
 async function doShareFolder(fid){
   const btn=document.getElementById('shGo'); if(btn){btn.disabled=true; btn.textContent='Compartilhando…';}
-  const p=personalSpace(); const sp=spaceOfFolder(fid);
+  const sp=spaceOfFolder(fid);
   try{
     await API.flush();
     const r=await API.shareFolder(sp.id,fid);

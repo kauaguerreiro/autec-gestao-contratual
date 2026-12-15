@@ -1,7 +1,5 @@
 /* Autec — Inicialização */
-// ══════════════════════════════════════════════
-//  INIT
-// ══════════════════════════════════════════════
+// ── INIT ──
 function init(){
   // Os dados só são carregados depois do login:
   //  - modo servidor: applyWorkspace (auth.js)

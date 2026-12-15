@@ -1,7 +1,5 @@
 /* Autec — Conta do usuário e administração (modo servidor) */
-// ══════════════════════════════════════════════
-//  CONTA E ADMINISTRAÇÃO
-// ══════════════════════════════════════════════
+// ── CONTA E ADMINISTRAÇÃO ──
 const ACCOUNT={tab:'conta'};
 const AUDIT_LBL={
   'auth.login':'Entrou no sistema','auth.login_failed':'Tentativa de login recusada','auth.register':'Criou a conta',

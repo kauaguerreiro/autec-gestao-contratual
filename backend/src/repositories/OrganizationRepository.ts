@@ -10,14 +10,4 @@ export class OrganizationRepository {
   create(name: string): number {
     return Number(this.db.prepare('INSERT INTO organizations (name) VALUES (?)').run(name).lastInsertRowid);
   }
-
-  getRev(orgId: number): number {
-    const row = this.db.prepare('SELECT workspace_rev AS rev FROM organizations WHERE id = ?').get(orgId) as any;
-    return row?.rev ?? 0;
-  }
-
-  bumpRev(orgId: number): number {
-    this.db.prepare('UPDATE organizations SET workspace_rev = workspace_rev + 1 WHERE id = ?').run(orgId);
-    return this.getRev(orgId);
-  }
 }

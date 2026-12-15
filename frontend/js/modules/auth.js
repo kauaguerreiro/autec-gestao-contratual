@@ -1,7 +1,5 @@
 /* Autec — Login, cadastro, sessão e animações de entrada */
-// ══════════════════════════════════════════════
-//  AUTH SYSTEM
-// ══════════════════════════════════════════════
+// ── AUTH SYSTEM ──
 const USERS_KEY = 'lxv_users';
 const SESSION_KEY = 'lxv_session';
 
@@ -58,14 +56,12 @@ function domainProblem(email){
 }
 
 let authTab = 'login';
-let pwVisible = {login:false, register:false, confirm:false};
 
 function switchTab(tab){
   authTab = tab;
   const h=document.querySelector('.auth-heading'), hs=document.querySelector('.auth-heading-sub');
-  if(h) h.textContent = tab==='login'?'Acesso à plataforma':'Criar conta';
-  if(hs) hs.textContent = tab==='login'?'Entre com suas credenciais corporativas.':'Cadastre-se com seu e-mail corporativo.';
-  pwVisible = {login:false, register:false, confirm:false};
+  if(h) h.textContent = tab==='login'?'Acesse sua conta':'Criar conta';
+  if(hs) hs.textContent = tab==='login'?'Use sua conta corporativa.':'Use seu e-mail corporativo.';
   document.getElementById('tabLogin').classList.toggle('active', tab==='login');
   document.getElementById('tabRegister').classList.toggle('active', tab==='register');
   renderAuthForm();
@@ -162,7 +158,6 @@ function renderAuthForm(){
       <div class="auth-footer">Já tem conta? <button class="auth-link" onclick="switchTab('login')">Entrar agora</button></div>
     `;
   }
-  // focus first input
   setTimeout(()=>{
     const first = document.querySelector('#authFormArea input');
     if(first) first.focus();
@@ -325,7 +320,6 @@ function doRegister(){
   const confirm=document.getElementById('rg_confirm')?.value||'';
   let valid=true;
 
-  // clear errors
   ['rg_name_err','rg_email_err','rg_pass_err','rg_confirm_err'].forEach(id=>fieldErr(id,''));
   ['rg_name','rg_email','rg_pass','rg_confirm'].forEach(id=>setInputState(id,''));
 
@@ -338,7 +332,6 @@ function doRegister(){
 
   const btn=document.getElementById('rg_btn');
   const showSuccess=(newUser)=>{
-    // show success state
     document.getElementById('authFormArea').innerHTML=`
       <div class="auth-success">
         <div class="auth-success-icon">
@@ -484,7 +477,6 @@ function socialNotConfigured(label){
     <div class="modal-actions"><button class="btn-save" onclick="closeModal()">Entendi</button></div>
   </div>`);
 }
-function doSocialLogin(p){ p==='Microsoft'?loginMicrosoft():socialNotConfigured('Google'); }
 
 // ── TERMOS / PRIVACIDADE ──
 function showLegal(kind){
@@ -617,7 +609,6 @@ async function doResetPass(){
 
 // ── ENTER APP ──
 function enterApp(user){
-  // Update sidebar user info
   const nameEl=document.querySelector('.sb-user-name');
   const roleEl=document.querySelector('.sb-user-role');
   const avatarEl=document.querySelector('.sb-avatar');
@@ -696,7 +687,7 @@ function logout(){
     const screen=document.getElementById('authScreen');
     screen.style.display='flex'; screen.style.opacity='0'; screen.style.transform='scale(.98)';
     screen.style.transition='opacity .3s,transform .3s';
-    authTab='login'; pwVisible={login:false,register:false,confirm:false};
+    authTab='login';
     document.getElementById('tabLogin').classList.add('active');
     document.getElementById('tabRegister').classList.remove('active');
     renderAuthForm();

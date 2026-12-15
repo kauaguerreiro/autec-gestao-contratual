@@ -1,15 +1,11 @@
 /* Autec — Telas de Vencimentos, Relatórios e Busca */
-// ══════════════════════════════════════════════
-//  TELA: VENCIMENTOS
-// ══════════════════════════════════════════════
+// ── TELA: VENCIMENTOS ──
 function renderVencimentos(el){
   const all=allFilesList();
-  const withEnd=all.filter(f=>daysUntil(f.endDate)!==null);
   const expiring=all.filter(f=>st(f)==='expiring');
   const upcoming=all.filter(f=>st(f)==='active'&&daysUntil(effEnd(f))!==null);
   const expired=all.filter(f=>st(f)==='expired');
   const overdue=all.filter(f=>st(f)==='overdue');
-  const noEnd=all.filter(f=>daysUntil(f.endDate)===null);
   const g=DATA.alerts.__global||DEFAULT_ALERT_DAYS;
   const byDate=(a,b)=>(daysUntil(effEnd(a))??1e9)-(daysUntil(effEnd(b))??1e9);
   el.innerHTML=`
@@ -40,13 +36,11 @@ function renderVencimentos(el){
   renderContractTable(expired,document.getElementById('vencExpired'),{sortFn:(a,b)=>byDate(b,a),emptyTitle:'Nenhum contrato encerrado',emptySub:'Contratos só aparecem aqui quando há um distrato ou resilição vinculado.'});
 }
 
-// ══════════════════════════════════════════════
-//  TELA: RELATÓRIOS
-// ══════════════════════════════════════════════
+// ── TELA: RELATÓRIOS ──
 function renderRelatorios(el){
   if(!S.rep||!('n1' in S.rep)) S.rep={n1:'',n2:'',n3:'',by:0};
   const R_=S.rep;
-  // ---------- base: 1 contrato = 1 documento principal ----------
+  // ── base: 1 contrato = 1 documento principal ──
   const all=allFilesList();
   const contracts=all.filter(f=>f.contractType==='Principal'||(f.contractType==='Aditivo'&&!(f.parentId&&findFile(f.parentId))));
   const effValue=f=>{
@@ -80,7 +74,7 @@ function renderRelatorios(el){
   const unitName=[R_.n1,R_.n2,R_.n3].filter(Boolean).join(' › ')||'Todas as unidades';
   const nowTxt=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).replace('.','');
 
-  // ---------- agrupamento ----------
+  // ── agrupamento ──
   const unitMap=new Map();
   rows.forEach(r=>{ if(!unitMap.has(r.u.id)) unitMap.set(r.u.id,{u:r.u,rows:[]}); unitMap.get(r.u.id).rows.push(r); });
   const units=[...unitMap.values()].map(x=>{
@@ -91,7 +85,7 @@ function renderRelatorios(el){
   }).sort((a,b)=>b.rows.length-a.rows.length||a.u.name.localeCompare(b.u.name,'pt-BR'));
   S._repKeys=units.map(x=>x.u.id);
 
-  // ---------- gráficos ----------
+  // ── gráficos ──
   const tone=p=>p===null?'#8E9CB2':p>=80?'#3DBB7F':p>=50?'#E8A33A':'#F06B5F';
   // 1) medidor de regularidade
   const gauge=`<svg class="rx-gauge" viewBox="0 0 200 116" aria-hidden="true">
@@ -262,14 +256,8 @@ function repFiles(){
   const r=S.rep||{};
   return allFilesList().filter(f=>[1,2,3].every(l=>!r['n'+l]||repLevelName(f,l)===r['n'+l]));
 }
-function repFocus(g){
-  if(g==='vencido'){document.getElementById('rpOverdue')?.scrollIntoView({behavior:'smooth',block:'start'}); return;}
-  goVencimentos();
-}
 
-// ══════════════════════════════════════════════
-//  TELA: RESULTADOS DA BUSCA
-// ══════════════════════════════════════════════
+// ── TELA: RESULTADOS DA BUSCA ──
 function renderSearch(el){
   const t=S.search;
   const hits=allFilesList().filter(f=>[f.name,f.contractType,f.value,f.responsible,f.payment,...(f.parties||[]),...(f.cnpj||[])].some(x=>String(x||'').toLowerCase().includes(t)));
@@ -281,9 +269,7 @@ function renderSearch(el){
   renderContractTable(hits,document.getElementById('contractTableContainer'),{emptyTitle:'Nenhum contrato encontrado',emptySub:'Tente buscar por nome, parte, CNPJ ou responsável.'});
 }
 
-// ══════════════════════════════════════════════
-//  NEW FOLDER MODAL
-// ══════════════════════════════════════════════
+// ── NEW FOLDER MODAL ──
 function openNewFolderModal(){
   if(!guardEdit(curFolderId()||'root')) return;
   const ex=document.getElementById('lxModal'); if(ex) ex.remove();
