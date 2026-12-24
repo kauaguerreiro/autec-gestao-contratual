@@ -3,6 +3,8 @@
 O Autec guarda contratos — dados sigilosos da empresa e dados pessoais de terceiros (nomes, CPF/CNPJ, valores).
 Este documento descreve as proteções da versão 2.0 e o que a equipe precisa fazer na operação.
 
+> Este documento descreve o **modo servidor**. No modo Supabase a criptografia e o controle de acesso são outros: veja [SUPABASE.md](SUPABASE.md).
+
 ## 1. Quem vê o quê
 
 | Regra | Como é garantida |

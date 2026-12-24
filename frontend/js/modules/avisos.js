@@ -74,7 +74,7 @@ const AV_IC={
 };
 
 async function openAvisos(){
-  const online=API.online&&API.authed;
+  const online=API.online&&API.authed&&!API.cloud;
   let P={email:false,frequency:'weekly',days:30,webhook:null,calendarUrl:null,mailConfigured:false,to:getSession()?.email||''};
   if(online){ try{ P=await API.notifications(); }catch(e){ showToast(e.message||'Não foi possível abrir os avisos','var(--red)'); return; } }
   S.avisos=P; renderAvisos(online);
@@ -84,7 +84,7 @@ function renderAvisos(online){
   const items=avisoItems(), next=items.filter(x=>x.end>=today);
   const in30=next.filter(x=>daysUntil(x.end)<=P.days).length;
   const cal=P.calendarUrl, webcal=cal?cal.replace(/^https?:/,'webcal:'):'';
-  const off=!online?'<p class="av-off">Disponível quando o Autec roda no servidor da empresa. Nesta versão local, use o arquivo de agenda acima.</p>':'';
+  const off=!online?`<p class="av-off">${API.cloud?'Ainda não disponível no Autec com Supabase. Use o arquivo de agenda acima.':'Disponível quando o Autec roda no servidor da empresa. Nesta versão local, use o arquivo de agenda acima.'}</p>`:'';
   makeModal(`<div class="modal av-modal">
     <div class="modal-title">Avisos de vencimento</div>
     <div class="modal-sub">${next.length} contrato${next.length===1?'':'s'} com vencimento futuro · ${in30} nos próximos ${P.days} dias. Contratos do Autec e linhas das planilhas de controle entram juntos.</div>

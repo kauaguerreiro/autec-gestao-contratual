@@ -1,7 +1,8 @@
 /* Autec — Busca dentro dos documentos (sem IA)
    O texto de cada PDF/Word é lido uma vez no próprio navegador (pdf.js) e guardado.
    Modo local: guardado no IndexedDB, junto com os arquivos. Modo servidor: só na memória
-   desta aba (o servidor guarda tudo criptografado; o texto puro não fica no computador). */
+   desta aba (o servidor guarda tudo criptografado; o texto puro não fica no computador).
+   Supabase: guardado no banco, com o mesmo controle de acesso do contrato. */
 const FT={map:new Map(),busy:false,done:0,total:0,started:false,scan:0};
 const FT_MAX_PAGES=200;
 const ftNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ');
@@ -48,12 +49,17 @@ async function ftIndexAll(){
     if(!FT.started){ FT.started=true; if(!API.online) (await ftDB.all()).forEach((v,k)=>FT.map.set(k,v)); }
     const files=allFilesList().filter(f=>f.hasBlob&&['pdf','docx','doc'].includes((f.type||'').toLowerCase()));
     const todo=files.filter(f=>FT.map.get(f.id)?.sig!==ftSig(f));
+    // no Supabase, o texto já lido por alguém vem do banco: só os documentos novos são baixados
+    if(API.cloud&&todo.length){
+      try{ const got=await API.texts(todo.map(f=>f.id)); for(let i=todo.length-1;i>=0;i--){ const v=got[todo[i].id]; if(v&&v.sig===ftSig(todo[i])){ FT.map.set(todo[i].id,v); todo.splice(i,1); } } }catch(e){}
+    }
     FT.total=todo.length; FT.done=0;
     for(const f of todo){
-      let text='';
-      try{ text=(await ftExtract(f))||''; }catch(e){ text=''; }
+      let text='', ok=false;
+      try{ const x=await ftExtract(f); ok=x!==null; text=x||''; }catch(e){ text=''; }
       const v={sig:ftSig(f),text:text.slice(0,600000),at:todayISO()};
       FT.map.set(f.id,v); if(!API.online) ftDB.put(f.id,v);
+      else if(API.cloud&&ok&&canEditFile(f.id)) API.putText(f.id,v.sig,v.text).catch(()=>{});
       FT.done++;
       if(S.view==='search'&&FT.done%5===0) renderWorkspace();
       await new Promise(r=>setTimeout(r,0));

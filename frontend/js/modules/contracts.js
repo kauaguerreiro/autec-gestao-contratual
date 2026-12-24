@@ -577,6 +577,6 @@ function startUpload(entries){
     if(ignored) msg+=` · ${ignored} ignorado${ignored>1?'s':''}`;
     showToast(msg,'var(--blue)');
     if(aiOn) created.filter(r=>r.hasBlob).forEach(r=>enqueueAI(r.id));
-    else if(!aiConfigPrompted){ aiConfigPrompted=true; setTimeout(()=>openAISettings(API.online?'A leitura por IA não está configurada no servidor':'Para ler os contratos automaticamente, informe a chave da API da Anthropic'),600); }
+    else if(!aiConfigPrompted){ aiConfigPrompted=true; setTimeout(()=>openAISettings(aiOnServer()?'A leitura por IA não está configurada no servidor':'Para ler os contratos automaticamente, informe a chave da API da Anthropic'),600); }
   })();
 }

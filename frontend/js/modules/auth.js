@@ -247,6 +247,7 @@ async function afterServerLogin(u,remember){
   const su=sessionUser(me);
   saveSession(su,remember);
   applyWorkspace(await API.loadSpaces());
+  if(API.cloud) setTimeout(nuvemOffer,3500);
   return su;
 }
 /** Contas que ainda não aceitaram a versão atual dos termos (ex.: login pelo Google) aceitam aqui. */
@@ -307,7 +308,7 @@ function doLogin(){
   };
 
   if(API.online){
-    API.login(email,pass)
+    API.login(email,pass,remember)
       .then(u=>afterServerLogin(u,remember)).then(success)
       .catch(e=>fail(e.status===401?null:e.message));
     return;
@@ -516,8 +517,8 @@ function showLegal(kind){
     <h4>7. Alterações</h4>Estes termos podem ser atualizados; quando isso acontecer, você será convidado a aceitar a nova versão.`;
   const priv=API.online?`<h4>1. Dados tratados</h4>Nome, e-mail corporativo, registros de acesso (data, hora, IP e ação) e os contratos e seus dados (partes, CNPJ/CPF, valores, datas), que podem conter dados pessoais de terceiros.
     <h4>2. Finalidade e base legal</h4>Gestão contratual da empresa e segurança da informação (LGPD, art. 7º, incisos II, V e IX). Os dados não são usados para outra finalidade.
-    <h4>3. Quem acessa</h4>Somente você e as pessoas com quem você compartilhar um espaço. Administradores gerenciam contas, mas não acessam o conteúdo dos contratos; quando uma conta é desativada, os arquivos dela podem ser transferidos para outra pessoa, com registro em auditoria.
-    <h4>4. Segurança</h4>Conexão criptografada (HTTPS). Contratos, nomes de espaços, pastas e arquivos são guardados criptografados (AES-256). Senhas são armazenadas com hash (bcrypt). Sessões expiram e podem ser encerradas em todos os aparelhos.
+    <h4>3. Quem acessa</h4>Somente você e as pessoas com quem você compartilhar um espaço. Administradores gerenciam contas, mas não acessam o conteúdo dos contratos; quando uma conta é desativada, os arquivos dela podem ser transferidos para outra pessoa, com registro em auditoria.${API.cloud?' O responsável técnico pelo projeto no Supabase pode, em tese, acessar o banco de dados.':''}
+    <h4>4. Segurança</h4>Conexão criptografada (HTTPS). ${API.cloud?'Contratos e arquivos ficam no Supabase, que criptografa os discos (AES-256); o banco só entrega a cada pessoa o que ela pode ver.':'Contratos, nomes de espaços, pastas e arquivos são guardados criptografados (AES-256).'} Senhas são armazenadas com hash (bcrypt). Sessões expiram e podem ser encerradas em todos os aparelhos.
     <h4>5. Leitura por IA</h4>Quando a leitura automática está ativa, o arquivo do contrato é enviado à Anthropic (fornecedora do Claude), apenas para extrair os dados, conforme o contrato de serviço entre a empresa e o fornecedor.
     <h4>6. Retenção</h4>Os contratos ficam guardados enquanto forem necessários à empresa ou exigidos por lei. Os registros de acesso são mantidos pelo prazo definido pela empresa (padrão: 5 anos).
     <h4>7. Seus direitos</h4>Você pode baixar seus dados em <b>Minha conta › Baixar meus dados</b> e pedir correção ou exclusão ao encarregado de dados (DPO) da empresa.
@@ -758,7 +759,7 @@ function initAuth(){
   if(API.online){
     // modo servidor: a sessão fica num cookie httpOnly; pergunta ao servidor se ela ainda vale
     API.me().then(async u=>{ await afterServerLogin(u,true); showSessionApp(getSession()); })
-      .catch(()=>{ API.authed=false; clearSession(); hideSplash(playAuthEnter,true); });
+      .catch(e=>{ API.authed=false; if(API.unreachable||e.status===0) setTimeout(()=>showToast('Sem conexão com a nuvem. Verifique a internet e recarregue a página.','var(--amber)'),1500); clearSession(); hideSplash(playAuthEnter,true); });
     return;
   }
   const session=getSession();

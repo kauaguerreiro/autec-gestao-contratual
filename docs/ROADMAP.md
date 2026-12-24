@@ -9,8 +9,7 @@
 ## Médio prazo
 - [ ] Salvar alterações **por documento** (rotas `POST/PATCH/DELETE /documents`) em vez do espaço inteiro, permitindo edição simultânea sem conflitos.
 - [ ] Mover a leitura por IA para uma **fila no servidor** (processa mesmo com o navegador fechado).
-- [ ] **PostgreSQL** para produção com muitos usuários.
-- [ ] Armazenamento de arquivos em **nuvem** (S3, Azure Blob).
+- [ ] **PostgreSQL e arquivos na nuvem** pelo Supabase: código pronto e testado em simulação, falta ligar no projeto real ([SUPABASE.md](SUPABASE.md)).
 - [ ] Alertas de vencimento por **e-mail** ou Teams.
 
 ## Longo prazo

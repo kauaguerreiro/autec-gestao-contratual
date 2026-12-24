@@ -51,13 +51,13 @@ const sheetSchema = z.object({
   name: z.string().max(200),
   cols: z.array(z.string().max(200)).max(60),
   rows: z.array(z.array(z.string().max(1000)).max(60)).max(5000),
-  map: z.record(z.number().int().min(-1).max(59)).default({}),
+  map: z.record(z.string(), z.number().int().min(-1).max(59)).default({}),
   lines: z.array(z.number().int().min(0)).max(5000).optional(),
   sheetName: z.string().max(200).optional(),
   importedAt: z.string().max(40).optional(),
   updatedAt: z.string().max(40).optional(),
   /** Por linha (chave da linha): acompanhamento da renovação, aviso prévio e reajuste informados no Autec. */
-  renew: z.record(z.object({ status: z.string().max(20).optional(), owner: z.string().max(120).optional(), note: z.string().max(500).optional(), at: z.string().max(40).optional(),
+  renew: z.record(z.string(), z.object({ status: z.string().max(20).optional(), owner: z.string().max(120).optional(), note: z.string().max(500).optional(), at: z.string().max(40).optional(),
     notice: z.number().int().min(0).max(3650).optional(), index: z.string().max(20).optional(), pct: z.number().min(0).max(1000).optional() })).optional(),
   /** O que mudou na última atualização da planilha. */
   lastChange: z.object({
@@ -78,10 +78,10 @@ const vendorSchema = z.object({
 export const spaceSaveSchema = z.object({
   rev: z.number().int().nonnegative(),
   folders: z.array(folderNode).max(5000),
-  files: z.record(z.array(z.object({ id: z.string().regex(/^[\w.-]{1,120}$/), name: z.string().max(500) }).passthrough()).max(20000)),
-  alerts: z.record(z.number()).default({}),
-  sheets: z.record(z.array(sheetSchema).max(50)).default({}),
-  vendors: z.record(z.record(vendorSchema)).default({}),
+  files: z.record(z.string(), z.array(z.object({ id: z.string().regex(/^[\w.-]{1,120}$/), name: z.string().max(500) }).passthrough()).max(20000)),
+  alerts: z.record(z.string(), z.number()).default({}),
+  sheets: z.record(z.string(), z.array(sheetSchema).max(50)).default({}),
+  vendors: z.record(z.string(), z.record(z.string(), vendorSchema)).default({}),
 });
 
 export const shareFolderSchema = z.object({

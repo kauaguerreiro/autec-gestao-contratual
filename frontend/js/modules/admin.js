@@ -41,7 +41,7 @@ function renderAccountTab(){
     <div class="modal-err" id="acc_err"></div>
     <div class="modal-actions"><button class="btn-save" onclick="saveOwnPassword()">Salvar nova senha</button></div>
     <div class="acc-section-title" style="margin-top:22px">Privacidade e segurança</div>
-    <p class="acc-note">Seus contratos são privados: só você e as pessoas com quem você compartilhar um espaço têm acesso. Nem os administradores veem o conteúdo.</p>
+    <p class="acc-note">Seus contratos são privados: só você e as pessoas com quem você compartilhar um espaço têm acesso. ${API.cloud?'Os administradores do Autec não veem o conteúdo; só o responsável técnico pelo Supabase alcança o banco.':'Nem os administradores veem o conteúdo.'}</p>
     <div class="modal-actions" style="flex-wrap:wrap">
       <button class="btn-ghost" onclick="downloadMyData()">Baixar meus dados (LGPD)</button>
       <button class="btn-ghost" onclick="logoutEverywhere()">Sair de todos os aparelhos</button>
@@ -90,7 +90,8 @@ async function renderUsersTab(){
         ${u.id===me?'':`<button class="btn-ghost acc-btn ${u.active?'danger':''}" onclick="toggleUser(${u.id},${!u.active})">${u.active?'Desativar':'Reativar'}</button>`}
         ${!u.active?`<button class="btn-ghost acc-btn" onclick="askTransfer(${u.id})">Transferir arquivos</button>`:''}
       </div>`).join('')}</div>
-      <p class="acc-note">Novas pessoas se cadastram pela tela de login com o e-mail corporativo e aparecem aqui para aprovação. Ao desativar alguém, as sessões dela são encerradas na hora.</p>`;
+      <p class="acc-note">Novas pessoas se cadastram pela tela de login com o e-mail corporativo e aparecem aqui para aprovação. Ao desativar alguém, as sessões dela são encerradas na hora.</p><p class="acc-note" id="accUsage"></p>`;
+    if(API.cloud) API.usage().then(x=>{ const el=document.getElementById('accUsage'), mb=n=>Math.round(n/1048576).toLocaleString('pt-BR'); if(el) el.textContent=`Espaço usado no plano grátis: ${mb(x.files)} de ${mb(x.filesMax)} MB em arquivos e ${mb(x.db)} de ${mb(x.dbMax)} MB no banco. Perto do limite, o Autec para de aceitar arquivos novos; nada é cobrado.`; }).catch(()=>{});
   }catch(e){ body.innerHTML=`<div class="modal-err" style="display:block">${esc(e.message)}</div>`; }
 }
 let USERS_CACHE=[];

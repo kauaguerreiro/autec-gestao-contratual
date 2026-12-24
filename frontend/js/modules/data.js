@@ -82,7 +82,7 @@ function applyWorkspace(res){
   normalizeData();
   relinkAll();
   allFilesList().forEach(f=>{ if(f.processing==='processing'&&f.hasBlob&&canEditFile(f.id)) setTimeout(()=>enqueueAI(f.id),800); });
-  if(API.ai) setTimeout(refineObjects,2000);
+  if(aiAvailable()) setTimeout(refineObjects,2000);
   if(S.view==='folder'&&!findFolder(S.folder)){S.view='planilhas'; S.folder=null;}
   refreshAll();
 }
@@ -145,8 +145,8 @@ const blobDB={
     try{const db=await this.open();await new Promise((res,rej)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put(blob,id);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error);});this.mem.delete(id);}
     catch(e){ if(!this.warned){this.warned=true; setTimeout(()=>showToast('Este navegador não permite guardar arquivos: eles ficarão disponíveis só até fechar a página','var(--amber)'),1500);} }
   },
-  async get(id){
-    if(API.online) return API.getFile(id);
+  async get(id){ return API.online?API.getFile(id):this.getLocal(id); },
+  async getLocal(id){
     if(this.mem.has(id)) return this.mem.get(id);
     try{const db=await this.open();return await new Promise((res,rej)=>{const q=db.transaction('files').objectStore('files').get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}
     catch(e){return undefined;}

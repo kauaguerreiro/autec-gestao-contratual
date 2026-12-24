@@ -5,9 +5,11 @@ const AI_DEFAULT_MODEL='claude-sonnet-4-6';
 function getAICfg(){try{return JSON.parse(LS.getItem(AI_KEY)||'{}');}catch(e){return {};}}
 function setAICfg(c){try{LS.setItem(AI_KEY,JSON.stringify(c));}catch(e){}}
 /** A leitura por IA está pronta para uso? (servidor com chave, ou chave salva neste navegador) */
-function aiAvailable(){ return API.online?!!API.ai:!!getAICfg().key; }
+/** A chave da IA fica no servidor do Autec? (no Supabase e no modo local, fica neste navegador) */
+function aiOnServer(){ return API.online&&!API.cloud; }
+function aiAvailable(){ return aiOnServer()?!!API.ai:!!getAICfg().key; }
 function noKeyError(){
-  const e=new Error(API.online?'A leitura por IA não está configurada no servidor':'A leitura por IA não está configurada. Informe a chave da API da Anthropic.');
+  const e=new Error(aiOnServer()?'A leitura por IA não está configurada no servidor':'A leitura por IA não está configurada. Informe a chave da API da Anthropic.');
   e.code='nokey'; return e;
 }
 
@@ -39,7 +41,7 @@ Regras: ignore páginas de log/registro de assinaturas eletrônicas (Clicksign, 
 // 4000: a ficha completa (várias partes, observações) passa de 1000 e chegava cortada
 async function callClaude(content,maxTokens=4000,system=AI_SYSTEM){
   // modo servidor: o back-end guarda a chave da Anthropic e as instruções
-  if(API.online){
+  if(aiOnServer()){
     if(system===OBJ_SYSTEM) return serverAI(()=>API.shortObject(content[0].text));
     return serverAI(()=>API.aiTest().then(()=>'{"ok":true}'));
   }
@@ -307,7 +309,7 @@ async function runAIQueue(){
     const id=aiQueue.shift(); const f=findFile(id); if(!f) continue;
     try{
       let out;
-      if(API.online){
+      if(aiOnServer()){
         if(!API.ai) throw noKeyError();
         const isPdf=(f.type||'pdf').toLowerCase()==='pdf';
         const text=isPdf?null:await docText(f,await blobDB.get(id));
@@ -362,7 +364,7 @@ function confirmReprocess(id){
 
 // ── configurações ──
 function openAISettings(reason){
-  if(API.online) return openServerAIInfo(reason);
+  if(aiOnServer()) return openServerAIInfo(reason);
   const c=getAICfg();
   makeModal(`<div class="modal" style="width:min(500px,94vw)">
     <div class="modal-title">Leitura por IA</div>
@@ -371,7 +373,7 @@ function openAISettings(reason){
     <input class="modal-input" id="ai_key" type="password" autocomplete="off" placeholder="sk-ant-..." value="${esc(c.key||'')}">
     <div class="modal-label">Modelo</div>
     <input class="modal-input" id="ai_model" value="${esc(c.model||AI_DEFAULT_MODEL)}">
-    <div style="font-size:12px;color:var(--t3);line-height:1.55;margin:-6px 0 16px">A chave fica salva só neste navegador. Em produção, configure a chave no servidor.</div>
+    <div style="font-size:12px;color:var(--t3);line-height:1.55;margin:-6px 0 16px">A chave fica salva só neste navegador. ${API.cloud?'Cada pessoa que for usar a leitura informa a chave no próprio navegador.':'Em produção, configure a chave no servidor.'}</div>
     <div class="modal-err" id="ai_err"></div>
     <div id="ai_ok" style="display:none;font-size:12.5px;color:var(--green);margin:-6px 0 12px">Conexão funcionando.</div>
     <div class="modal-actions">
