@@ -28,32 +28,13 @@ Ou seja: hoje não é um bug, é uma regra diferente de propósito no modo local
 
 ---
 
-## Tarefa 2 — Juntar código duplicado
+## Tarefa 2 — Juntar código duplicado ✅ (23/12/2026)
 
-Mexe no funcionamento, então vai em PR próprio e é testado tela por tela.
-
-### 2.1 Formatação de dinheiro
-- `brlShort` (`dashboard.js:18`) e `moneyShort` (`export.js:152`) **não são iguais**: um abrevia a partir de R$ 10 mil, o outro a partir de R$ 1 mil.
-- `contracts.js:329` e `explorer.js:181` montam `'R$ ' + toLocaleString(...)` à mão, em vez de usar `brl()`.
-- [ ] Escolher um limite para "mil" (sugestão: o da tela, R$ 10 mil) e o Excel passa a usar `brlShort`.
-- [ ] Trocar as duas montagens à mão por `brl()`.
-- [ ] Mover `brl`/`brlShort` para `core.js`, junto dos outros formatadores.
-
-### 2.2 Leitura de DOCX (3 cópias)
-- A mesma linha em `ai.js:73`, `ai.js:120` e `documents.js:59`.
-- [ ] Criar `docxText(buf)` e usar nos três lugares.
-
-### 2.3 Janelas (modais) montadas à mão (6 lugares)
-- Já existe `makeModal(html)` (`documents.js:148`), mas 6 funções criam a janela à mão: `documents.js:151`, `explorer.js:383, 424, 482, 519` e `views.js:277`.
-- [ ] Trocar cada uma por `makeModal(...)`, uma por vez.
-- [ ] Testar cada janela: abrir, fechar no X, fechar clicando fora e confirmar.
-
-### 2.4 Carregadores de script (3 jeitos)
-- `loadPdfJs` (documents.js), `loadExcelJS` (export.js) e `loadScriptOnce` (auth.js) fazem a mesma coisa.
-- [ ] Usar `loadScriptOnce` nos três.
-- [ ] Testar: prévia de PDF, exportar Excel e login com Google/Microsoft.
-
-**Pronto quando:** cada item tem uma só versão, o site funciona sem erros no console e o CI passa.
+- **Dinheiro:** `brl` e `brlShort` em `core.js`; as montagens à mão passaram a usar `brl()`.
+  `moneyShort` ficou só nos gráficos do Excel, de propósito: o rótulo fica em cima da barra e "R$ 4.500,00" não cabe.
+- **DOCX:** um só `docxText(buf, tipo)`, em `ai.js`.
+- **Janelas:** as 5 montadas à mão usam `makeModal()`.
+- **Scripts externos:** um só `loadScriptOnce()`, em `core.js`; se a internet cair, a próxima tentativa carrega de novo.
 
 ---
 

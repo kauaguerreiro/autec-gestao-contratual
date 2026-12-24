@@ -2,17 +2,10 @@
 // ── PRÉVIA DO DOCUMENTO NO PAINEL ──
 const PDFJS_URL='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFJS_WORKER='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-let pdfjsPromise=null;
-function loadPdfJs(){
-  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
-  if(pdfjsPromise) return pdfjsPromise;
-  pdfjsPromise=new Promise((res,rej)=>{
-    const s=document.createElement('script'); s.src=PDFJS_URL;
-    s.onload=()=>{ if(window.pdfjsLib){ window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS_WORKER; res(window.pdfjsLib);} else rej(new Error('pdf.js indisponível')); };
-    s.onerror=()=>{pdfjsPromise=null; rej(new Error('pdf.js indisponível'));};
-    document.head.appendChild(s);
-  });
-  return pdfjsPromise;
+async function loadPdfJs(){
+  await loadScriptOnce(PDFJS_URL,()=>window.pdfjsLib,'pdf.js indisponível');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS_WORKER;
+  return window.pdfjsLib;
 }
 const previewCache=new Map(); // id -> elemento já renderizado
 let previewToken=0;
@@ -55,9 +48,7 @@ async function renderPreview(f){
       if(pdf.numPages>max){const m=document.createElement('div'); m.className='doc-more'; m.textContent=`Mostrando ${max} de ${pdf.numPages} páginas · clique em Abrir para ver o documento completo`; wrap.appendChild(m);}
     } else {
       const buf=await blob.arrayBuffer();
-      let text='';
-      if(t==='docx'){const xml=await unzipEntry(buf,'word/document.xml'); if(xml) text=xmlToText(xml);}
-      if(!text) text=legacyDocText(buf);
+      const text=await docxText(buf,t);
       const page=document.createElement('div'); page.className='doc-page doc-text';
       text.split(/\n+/).filter(p=>p.trim()).forEach(p=>{const el=document.createElement('p'); el.textContent=p; page.appendChild(el);});
       if(!page.childNodes.length) page.textContent='Não foi possível gerar a prévia deste arquivo.';

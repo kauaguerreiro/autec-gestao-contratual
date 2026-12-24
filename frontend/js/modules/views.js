@@ -270,12 +270,9 @@ function renderSearch(el){
 // ── NEW FOLDER MODAL ──
 function openNewFolderModal(){
   if(!guardEdit(curFolderId()||'root')) return;
-  const ex=document.getElementById('lxModal'); if(ex) ex.remove();
-  const ov=document.createElement('div');
-  ov.id='lxModal'; ov.className='modal-overlay';
   const cf=curFolderId();
   const top=!cf||cf==='root';
-  ov.innerHTML=`<div class="modal">
+  makeModal(`<div class="modal">
     <div class="modal-title">${top?'Novo espaço':'Nova pasta'}</div>
     ${top?'':`<div class="modal-sub">Dentro de <strong style="color:var(--t2)">${esc(findFolder(cf).name)}</strong></div>`}
     <div class="modal-label">${top?'Nome do espaço':'Nome da pasta'}</div>
@@ -285,9 +282,7 @@ function openNewFolderModal(){
       <button class="btn-save" style="flex:1;padding:9px" onclick="doCreateFolder()">${top?'Criar espaço':'Criar pasta'}</button>
       <button class="btn-ghost" style="padding:9px 16px" onclick="closeModal()">Cancelar</button>
     </div>
-  </div>`;
-  ov.addEventListener('click',e=>{if(e.target===ov) closeModal();});
-  document.body.appendChild(ov);
+  </div>`);
   setTimeout(()=>document.getElementById('lxFolderName')?.focus(),50);
 }
 /** Rótulo do botão de criar: no nível de cima é um espaço; dentro dele, uma pasta. */

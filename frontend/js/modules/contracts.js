@@ -392,7 +392,7 @@ function openFolderDrawer(fid){
         <div class="fs-kpis">
           <div class="fs-kpi">
             <div class="fs-kpi-label">Valor mensal</div>
-            <div class="fs-kpi-val gold" style="font-size:14px">${total>0?'R$ '+total.toLocaleString('pt-BR',{minimumFractionDigits:2}):'—'}</div>
+            <div class="fs-kpi-val gold" style="font-size:14px">${brl(total)}</div>
           </div>
           <div class="fs-kpi">
             <div class="fs-kpi-label">Documentos</div>

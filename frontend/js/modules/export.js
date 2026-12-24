@@ -24,17 +24,9 @@ const xfill=h=>({type:'pattern',pattern:'solid',fgColor:{argb:argb(h)}});
 const xfont=(o={})=>({name:XFONT,size:o.size||10,bold:!!o.bold,italic:!!o.italic,color:{argb:argb(o.color||XC.t1)}});
 const xline=(h=XC.line,style='thin')=>({style,color:{argb:argb(h)}});
 
-let _excelJsPromise=null;
-function loadExcelJS(){
-  if(typeof window!=='undefined'&&window.ExcelJS) return Promise.resolve(window.ExcelJS);
-  if(_excelJsPromise) return _excelJsPromise;
-  _excelJsPromise=new Promise((res,rej)=>{
-    const s=document.createElement('script'); s.src=EXCELJS_SRC; s.async=true;
-    s.onload=()=>window.ExcelJS?res(window.ExcelJS):rej(new Error('ExcelJS indisponível'));
-    s.onerror=()=>{_excelJsPromise=null; rej(new Error('Falha ao carregar ExcelJS'));};
-    document.head.appendChild(s);
-  });
-  return _excelJsPromise;
+async function loadExcelJS(){
+  await loadScriptOnce(EXCELJS_SRC,()=>window.ExcelJS,'Falha ao carregar ExcelJS');
+  return window.ExcelJS;
 }
 
 // Logo do site convertido em PNG (falha silenciosa: o relatório sai sem logo)
@@ -173,6 +165,7 @@ function xPage(ws,printRows){
 // mk(w,h) deve devolver um canvas — no navegador, document.createElement
 const CH_FONT="'IBM Plex Sans','Segoe UI',Calibri,Arial,sans-serif";
 const MESES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+// só nos gráficos do Excel: abrevia mais cedo que brlShort porque o rótulo fica em cima da barra
 const moneyShort=v=>{
   if(v>=1e6) return 'R$ '+(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mi';
   if(v>=1e3) return 'R$ '+(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil';

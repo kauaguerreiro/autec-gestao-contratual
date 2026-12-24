@@ -412,15 +412,6 @@ function oauthCfg(){
   const ms=(srv.microsoft&&srv.microsoft.clientId)?srv.microsoft:(local.microsoft&&local.microsoft.clientId?local.microsoft:null);
   return {google,microsoft:ms};
 }
-function loadScriptOnce(src,check){
-  if(check()) return Promise.resolve();
-  return new Promise((res,rej)=>{
-    let el=document.querySelector(`script[src="${src}"]`);
-    if(!el){ el=document.createElement('script'); el.src=src; el.async=true; document.head.appendChild(el); }
-    el.addEventListener('load',()=>check()?res():rej(new Error('script')));
-    el.addEventListener('error',()=>rej(new Error('Não foi possível carregar o login do provedor. Verifique a internet.')));
-  });
-}
 function renderSocial(){
   const area=document.getElementById('socialArea'); if(!area) return;
   const cfg=oauthCfg();
