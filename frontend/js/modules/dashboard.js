@@ -14,8 +14,6 @@ function portfolio(){
     return {f,s:st(f),g:grp(st(f)),v:effValue(f),end:effEnd(f),unit:p[0]||{id:'root',name:'Sem pasta'},path:p};
   });
 }
-const brl=n=>n>0?n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}).replace(/\u00a0/g,' '):'—';
-const brlShort=n=>n>=1e6?'R$ '+(n/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mi':n>=1e4?'R$ '+(n/1e3).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':brl(n);
 
 /** Partes do resumo da carteira, montadas na tela inicial do Painel de controle. */
 function dashParts(){

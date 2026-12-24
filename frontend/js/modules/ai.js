@@ -75,11 +75,14 @@ async function serverAI(fn){
     err.code=e.status===0?'network':e.status===400?'read':'http'; throw err;
   }
 }
+/** Texto puro de um DOC/DOCX, ou '' se não der para ler. */
+async function docxText(buf,type){
+  const xml=type==='docx'?await unzipEntry(buf,'word/document.xml'):null;
+  return (xml&&xmlToText(xml))||legacyDocText(buf);
+}
 /** Texto de um DOC/DOCX (o servidor recebe o texto; PDFs ele lê direto do arquivo guardado). */
 async function docText(f,blob){
-  const buf=await blob.arrayBuffer(); let text='';
-  if((f.type||'').toLowerCase()==='docx'){ const xml=await unzipEntry(buf,'word/document.xml'); if(xml) text=xmlToText(xml); }
-  if(!text) text=legacyDocText(buf);
+  const text=await docxText(await blob.arrayBuffer(),(f.type||'').toLowerCase());
   if(text.length<80){const e=new Error('Não foi possível ler o texto deste arquivo. Converta para PDF e envie novamente.'); e.code='read'; throw e;}
   return text;
 }
@@ -123,11 +126,7 @@ async function buildAIContent(f,blob){
   const t=(f.type||'pdf').toLowerCase();
   const ask={type:'text',text:`Arquivo: "${f.name}". Extraia os dados deste contrato no formato JSON solicitado.`};
   if(t==='pdf') return [{type:'document',source:{type:'base64',media_type:'application/pdf',data:await blobToBase64(blob)}},ask];
-  let text='';
-  const buf=await blob.arrayBuffer();
-  if(t==='docx'){ const xml=await unzipEntry(buf,'word/document.xml'); if(xml) text=xmlToText(xml); }
-  if(!text) text=legacyDocText(buf);
-  if(text.length<80){const e=new Error('Não foi possível ler o texto deste arquivo. Converta para PDF e envie novamente.'); e.code='read'; throw e;}
+  const text=await docText(f,blob);
   return [{type:'text',text:`<documento>\n${text.slice(0,180000)}\n</documento>`},ask];
 }
 

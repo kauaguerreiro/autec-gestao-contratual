@@ -27,6 +27,21 @@ function parseVal(v){
   if(!v||v==='—'||v==='Variável') return 0;
   return parseFloat(v.replace(/[^\d,]/g,'').replace(',','.'))||0;
 }
+// dinheiro: completo e abreviado (a partir de R$ 10 mil)
+const brl=n=>n>0?n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}).replace(/\u00a0/g,' '):'—';
+const brlShort=n=>n>=1e6?'R$ '+(n/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mi':n>=1e4?'R$ '+(n/1e3).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':brl(n);
+const scriptLoads=new Map(); // endereço -> carregamento em andamento ou concluído
+/** Carrega um script externo uma vez só. Se falhar, a próxima chamada tenta de novo. */
+function loadScriptOnce(src,check,msg='Não foi possível carregar um componente. Verifique a internet.'){
+  if(check()) return Promise.resolve();
+  if(!scriptLoads.has(src)) scriptLoads.set(src,new Promise((res,rej)=>{
+    const el=document.createElement('script'); el.src=src; el.async=true;
+    const fail=()=>{ scriptLoads.delete(src); el.remove(); rej(new Error(msg)); };
+    el.onload=()=>check()?res():fail(); el.onerror=fail;
+    document.head.appendChild(el);
+  }));
+  return scriptLoads.get(src);
+}
 function findFolder(id,nodes=DATA.folders){
   for(const n of nodes){if(n.id===id) return n; if(n.children){const f=findFolder(id,n.children); if(f) return f;}} return null;
 }

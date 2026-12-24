@@ -178,7 +178,7 @@ function renderExplorer(el){
         <span class="ex-name"><span class="ex-name-text">${esc(f.name)}</span></span>
         <span class="ex-muted ex-c-mod">${relDate(folderModified(f.id))}</span>
         <span class="ex-muted">Pasta · ${c} ${c===1?'item':'itens'}</span>
-        <span class="ex-muted num">${(()=>{const v=getAllDescendantFiles(f.id).reduce((s,x)=>s+parseVal(x.value),0);return v?'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2}):'—';})()}</span>
+        <span class="ex-muted num">${(()=>{const v=getAllDescendantFiles(f.id).reduce((s,x)=>s+parseVal(x.value),0);return brl(v);})()}</span>
         <span class="ex-muted ex-c-resp">—</span>
         <span class="ex-actions" onclick="event.stopPropagation()">
           <button title="Renomear" onclick="openEditFolderModal('${f.id}')">${IC.edit}</button>
@@ -378,10 +378,7 @@ function openEditFolderModal(id){
   const folder=findFolder(id); if(!folder) return;
   if(isSharedRoot(id)){ if((spaceMeta(folder.space.id)||{}).role!=='owner'){ showToast('Só o dono pode renomear este espaço','var(--amber)'); return; } }
   else if(!guardEdit(id)) return;
-  const ex=document.getElementById('lxModal'); if(ex) ex.remove();
-  const ov=document.createElement('div');
-  ov.id='lxModal'; ov.className='modal-overlay';
-  ov.innerHTML=`<div class="modal" style="max-width:400px">
+  makeModal(`<div class="modal" style="max-width:400px">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
       <div style="width:34px;height:34px;border-radius:9px;background:var(--gold3);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold)">
         <svg width="15" height="15" viewBox="0 0 14 14" fill="none"><path d="M9.5 2.5l2 2L4 12H2v-2L9.5 2.5z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -396,9 +393,7 @@ function openEditFolderModal(id){
       <button class="btn-save" style="flex:1;padding:9px" onclick="doEditFolder('${id}')">Salvar</button>
       <button class="btn-ghost" style="padding:9px 16px" onclick="closeModal()">Cancelar</button>
     </div>
-  </div>`;
-  ov.addEventListener('click',e=>{if(e.target===ov) closeModal();});
-  document.body.appendChild(ov);
+  </div>`);
   setTimeout(()=>{const inp=document.getElementById('ef_name'); if(inp){inp.focus();inp.select();}},50);
 }
 
@@ -419,10 +414,7 @@ function confirmDeleteFolder(id){
   if(!guardEdit(id)) return;
   const cnt=countFiles(id);
   const noun=DATA.folders.includes(folder)?'espaço':'pasta';
-  const ex=document.getElementById('lxModal'); if(ex) ex.remove();
-  const ov=document.createElement('div');
-  ov.id='lxModal'; ov.className='modal-overlay';
-  ov.innerHTML=`<div class="modal" style="max-width:400px">
+  makeModal(`<div class="modal" style="max-width:400px">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
       <div style="width:34px;height:34px;border-radius:9px;background:var(--rd);display:flex;align-items:center;justify-content:center;flex-shrink:0">
         <svg width="15" height="15" viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M5 3.5V2.5a.5.5 0 01.5-.5h3a.5.5 0 01.5.5v1M11 3.5l-.8 8a1 1 0 01-1 .9H4.8a1 1 0 01-1-.9L3 3.5" stroke="var(--red)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -441,9 +433,7 @@ function confirmDeleteFolder(id){
       <button class="btn-danger" onclick="doDeleteFolder('${id}')">Excluir ${noun}</button>
       <button class="btn-ghost" style="padding:9px 16px" onclick="closeModal()">Cancelar</button>
     </div>
-  </div>`;
-  ov.addEventListener('click',e=>{if(e.target===ov) closeModal();});
-  document.body.appendChild(ov);
+  </div>`);
 }
 
 function removeFolderFromTree(id, nodes){
@@ -477,10 +467,7 @@ function doDeleteFolder(id){
 function confirmDelete(id){
   const f=findFile(id); if(!f) return;
   if(!guardEditFile(id)) return;
-  const ex=document.getElementById('lxModal'); if(ex) ex.remove();
-  const ov=document.createElement('div');
-  ov.id='lxModal'; ov.className='modal-overlay';
-  ov.innerHTML=`<div class="modal" style="max-width:380px">
+  makeModal(`<div class="modal" style="max-width:380px">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
       <div style="width:34px;height:34px;border-radius:9px;background:var(--rd);display:flex;align-items:center;justify-content:center;flex-shrink:0">
         <svg width="16" height="16" viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M5 3.5V2.5a.5.5 0 01.5-.5h3a.5.5 0 01.5.5v1M11 3.5l-.8 8a1 1 0 01-1 .9H4.8a1 1 0 01-1-.9L3 3.5" stroke="var(--red)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -494,9 +481,7 @@ function confirmDelete(id){
       <button class="btn-danger" onclick="doDelete('${id}')">Excluir</button>
       <button class="btn-ghost" style="padding:9px 16px" onclick="closeModal()">Cancelar</button>
     </div>
-  </div>`;
-  ov.addEventListener('click',e=>{if(e.target===ov) closeModal();});
-  document.body.appendChild(ov);
+  </div>`);
 }
 
 function doDelete(id){
@@ -514,10 +499,7 @@ function doDelete(id){
 function openEditModal(id){
   const f=findFile(id); if(!f) return;
   if(!guardEditFile(id)) return;
-  const ex=document.getElementById('lxModal'); if(ex) ex.remove();
-  const ov=document.createElement('div');
-  ov.id='lxModal'; ov.className='modal-overlay';
-  ov.innerHTML=`<div class="modal" style="max-width:480px;width:90%">
+  makeModal(`<div class="modal" style="max-width:480px;width:90%">
     <div class="modal-title">Editar documento</div>
     <div class="modal-sub" style="margin-bottom:16px">${esc(f.name)}</div>
 
@@ -572,9 +554,7 @@ function openEditModal(id){
       <button class="btn-save" style="flex:1;padding:9px" onclick="doEdit('${id}')">Salvar alterações</button>
       <button class="btn-ghost" style="padding:9px 16px" onclick="closeModal()">Cancelar</button>
     </div>
-  </div>`;
-  ov.addEventListener('click',e=>{if(e.target===ov) closeModal();});
-  document.body.appendChild(ov);
+  </div>`);
   setTimeout(()=>document.getElementById('ed_name')?.focus(),50);
 }
 
