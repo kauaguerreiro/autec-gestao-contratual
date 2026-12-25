@@ -34,7 +34,7 @@ Ao entrar com o mesmo e-mail que já usava, o Autec oferece trazer os contratos 
 
 ## O que ainda não funciona neste modo
 
-- Avisos por e-mail, Teams/Slack e agenda que se atualiza sozinha (o arquivo de agenda funciona).
+- Avisos no Teams/Slack e agenda que se atualiza sozinha (o arquivo de agenda funciona). Os avisos por e-mail saem pelo n8n: veja [PUBLICAR.md](PUBLICAR.md).
 - Login com Google e Microsoft.
 - Leitura por IA com chave central: cada pessoa informa a chave no próprio navegador.
 

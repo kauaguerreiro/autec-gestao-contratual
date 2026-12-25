@@ -162,6 +162,29 @@ describe('Supabase: banco e regras de acesso', () => {
     await assert.rejects(sb.rpc(ana, 'space.delete', { id: (await personal(ana)).id }), status(400));
   });
 
+  it('avisos por e-mail: só com a chave, só de quem ligou, com aditivo e distrato', async () => {
+    const day = (n: number) => new Date(Date.now() - 3 * 36e5 + n * 864e5).toISOString().slice(0, 10);
+    const c = (id: string, end: string, over: object = {}) => ({ ...doc(id), contractType: 'Principal', endDate: end, ...over });
+    const p = await personal(ana);
+    const root = [c('n1', day(5)), c('n2', day(200)), c('n3', day(-3)), c('n3a', day(90), { contractType: 'Aditivo', parentId: 'n3' }),
+      c('n4', day(-3)), c('n4d', '—', { contractType: 'Distrato', parentId: 'n4' }), c('n5', '—'), c('n6', '2026-02-31'), c('n7', day(-10))];
+    await sb.rpc(ana, 'space.save', { id: p.id, rev: p.rev, data: space({ files: { root } }) });
+    await assert.rejects(sb.rpc(null, 'notices.due', { force: true }), status(401));
+    await assert.rejects(sb.rpc(caio, 'notices.token'), status(403));
+    await assert.rejects(sb.rpc(ana, 'notices.due', { force: true }, { 'x-autec-token': 'errada' }), status(401));
+    const { token } = await sb.rpc(ana, 'notices.token'), h = { 'x-autec-token': token };
+    assert.equal((await sb.rpc(null, 'notices.due', { force: true }, h)).people.length, 0, 'ninguém ligou ainda');
+    await assert.rejects(sb.rpc(null, 'spaces', {}, h), status(401));
+    await assert.rejects(sb.rpc(ana, 'notices.save', { days: 9999 }), status(400));
+    assert.equal((await sb.rpc(ana, 'notices.save', { email: true, days: 30, frequency: 'daily' })).email, true);
+    const due = (await sb.rpc(null, 'notices.due', {}, h)).people;
+    assert.deepEqual(due.map((x: any) => x.email), ['ana@x.com']);
+    assert.deepEqual(due[0].items.map((x: any) => x.name), ['n6.pdf', 'n7.pdf', 'n1.pdf']);
+    assert.equal(JSON.stringify((await sb.db.query('select * from autec.settings')).rows).includes(token), false);
+    await sb.rpc(ana, 'notices.off');
+    await assert.rejects(sb.rpc(null, 'notices.due', {}, h), status(401));
+  });
+
   it('sair de todos os aparelhos vale na hora', async () => {
     await sb.rpc(caio, 'logout.all');
     await assert.rejects(sb.rpc(caio, 'spaces'), status(401));

@@ -43,9 +43,10 @@ export async function createFakeSupabase() {
   const refresh = new Map<string, string>(); // refresh token -> sessão
 
   /** Roda como a API roda: com o papel do visitante e o JWT dele, nunca como dono do banco. */
-  const as = <T = any>(who: Claims, sql: string, params: unknown[] = []): Promise<T[]> =>
+  const as = <T = any>(who: Claims, sql: string, params: unknown[] = [], headers: object = {}): Promise<T[]> =>
     db.transaction(async (tx) => {
       await tx.query("select set_config('request.jwt.claims', $1, true)", [who ? JSON.stringify({ ...who, role: 'authenticated' }) : '']);
+      await tx.query("select set_config('request.headers', $1, true)", [JSON.stringify(headers)]);
       await tx.exec(`set local role ${who ? 'authenticated' : 'anon'}`);
       return (await tx.query<T>(sql, params)).rows;
     });
@@ -92,7 +93,7 @@ export async function createFakeSupabase() {
     // ── Data API ──
     if (p === '/rest/v1/rpc/autec_api') {
       const b = body();
-      try { return json(200, (await as(who, 'select public.autec_api($1, $2) r', [b.op, b.args ?? {}]))[0].r); }
+      try { return json(200, (await as(who, 'select public.autec_api($1, $2) r', [b.op, b.args ?? {}], headers))[0].r); }
       catch (e: any) { return json(/^PT\d{3}$/.test(e.code) ? Number(e.code.slice(2)) : 400, { code: e.code, message: e.message }); }
     }
     // ── Storage ──
@@ -121,8 +122,8 @@ export async function createFakeSupabase() {
     return json(404, { error: 'rota desconhecida' });
   }
 
-  const rpc = async (s: Session | null, op: string, args: object = {}) => {
-    const r = await handle('POST', new URL('http://x/rest/v1/rpc/autec_api'), s?.access_token, Buffer.from(JSON.stringify({ op, args })), {});
+  const rpc = async (s: Session | null, op: string, args: object = {}, headers: http.IncomingHttpHeaders = {}) => {
+    const r = await handle('POST', new URL('http://x/rest/v1/rpc/autec_api'), s?.access_token, Buffer.from(JSON.stringify({ op, args })), headers);
     if (r.status !== 200) throw Object.assign(new Error((r.body as any).message), { status: r.status });
     return r.body as any;
   };
@@ -134,6 +135,7 @@ export async function createFakeSupabase() {
 /** Site + Supabase de mentira na mesma porta. */
 export async function serve(port: number) {
   const sb = await createFakeSupabase(), web = path.join(root, 'frontend');
+  const sec = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).headers[0].headers.map((h: any) => [h.key, h.value]));
   const mime: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
   return http.createServer(async (req, res) => {
     try {
@@ -148,7 +150,7 @@ export async function serve(port: number) {
       if (!file.startsWith(web + path.sep) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
       let out = fs.readFileSync(file);
       if (url.pathname === '/js/config.js') out = Buffer.concat([out, Buffer.from(`\nwindow.AUTEC_SUPABASE = { url: location.origin, key: 'teste' };\n`)]);
-      res.writeHead(200, { 'content-type': mime[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+      res.writeHead(200, { 'content-type': mime[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store', ...sec });
       res.end(out);
     } catch (e) { res.writeHead(500); res.end(String(e)); }
   }).listen(port, '127.0.0.1', () => console.log(`Autec com Supabase de teste em http://localhost:${port}`));

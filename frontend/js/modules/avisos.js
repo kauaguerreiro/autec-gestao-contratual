@@ -76,10 +76,11 @@ const AV_IC={
 async function openAvisos(){
   const online=API.online&&API.authed&&!API.cloud;
   let P={email:false,frequency:'weekly',days:30,webhook:null,calendarUrl:null,mailConfigured:false,to:getSession()?.email||''};
-  if(online){ try{ P=await API.notifications(); }catch(e){ showToast(e.message||'Não foi possível abrir os avisos','var(--red)'); return; } }
+  if(API.online&&API.authed){ try{ P=await API.notifications(); }catch(e){ showToast(e.message||'Não foi possível abrir os avisos','var(--red)'); return; } }
   S.avisos=P; renderAvisos(online);
 }
 function renderAvisos(online){
+  const cloud=!!API.cloud&&API.authed, mail=(online||cloud)&&S.avisos.mailConfigured;
   const P=S.avisos, today=new Date().toISOString().slice(0,10);
   const items=avisoItems(), next=items.filter(x=>x.end>=today);
   const in30=next.filter(x=>daysUntil(x.end)<=P.days).length;
@@ -103,10 +104,10 @@ function renderAvisos(online){
         <p class="av-note">No Google Agenda: Configurações › Importar e exportar › Importar. No Outlook: Adicionar agenda › Carregar do arquivo. Esse arquivo não se atualiza sozinho; baixe de novo quando mudar algo.</p>`}
     </section>
 
-    <section class="av-sec ${!online||!P.mailConfigured?'av-dis':''}">
+    <section class="av-sec ${!mail?'av-dis':''}">
       <div class="av-h"><span class="av-ico">${AV_IC.mail}</span><div><strong>E-mail</strong><span>Resumo do que vence e do que já venceu${P.to?`, enviado para ${esc(P.to)}`:''}.</span></div>
-        <label class="av-sw"><input type="checkbox" ${P.email?'checked':''} ${!online||!P.mailConfigured?'disabled':''} onchange="avisoSave({email:this.checked})"><span></span></label></div>
-      ${off||(!P.mailConfigured?'<p class="av-off">O envio de e-mail ainda não foi configurado no servidor (SMTP). Peça à TI para preencher SMTP_HOST no arquivo .env.</p>':'')}
+        <label class="av-sw"><input type="checkbox" ${P.email?'checked':''} ${!mail?'disabled':''} onchange="avisoSave({email:this.checked})"><span></span></label></div>
+      ${cloud?(mail?'<p class="av-note">Ao ligar, nome, objeto e término dos seus contratos passam pela automação de e-mail da empresa.</p>':'<p class="av-off">O administrador ainda não ligou a automação de e-mail.</p>'):off||(!P.mailConfigured?'<p class="av-off">O envio de e-mail ainda não foi configurado no servidor (SMTP). Peça à TI para preencher SMTP_HOST no arquivo .env.</p>':'')}
     </section>
 
     <section class="av-sec ${!online?'av-dis':''}">
@@ -115,7 +116,13 @@ function renderAvisos(online){
         <p class="av-note">Teams: no canal, ··· › Workflows › "Publicar em um canal quando uma solicitação de webhook for recebida" e copie o endereço. Slack: crie um "Incoming Webhook" no app do canal.</p>`:off}
     </section>
 
-    ${online?`<section class="av-sec av-freq">
+    ${cloud&&isAdmin()?`<section class="av-sec">
+      <div class="av-h"><span class="av-ico">${AV_IC.mail}</span><div><strong>Automação de e-mail (n8n)</strong><span>${P.mailConfigured?'Chave criada. Criar outra desliga a anterior.':'Crie a chave e cole no n8n para os avisos começarem a sair.'}</span></div></div>
+      <div class="av-row"><button class="av-btn ${P.mailConfigured?'':'primary'}" onclick="avisoToken()">${P.mailConfigured?'Criar outra chave':'Criar chave'}</button>${P.mailConfigured?'<button class="av-btn" onclick="avisoTokenOff()">Desligar</button>':''}</div>
+      <div id="avTok"></div>
+    </section>`:''}
+
+    ${online||mail?`<section class="av-sec av-freq">
       <label>Frequência <select onchange="avisoSave({frequency:this.value})"><option value="weekly" ${P.frequency==='weekly'?'selected':''}>Semanal (segunda-feira)</option><option value="daily" ${P.frequency==='daily'?'selected':''}>Diária</option></select></label>
       <label>Avisar com <select onchange="avisoSave({days:+this.value})">${[15,30,45,60,90,120].map(d=>`<option value="${d}" ${P.days===d?'selected':''}>${d} dias</option>`).join('')}</select> de antecedência</label>
     </section>`:''}
@@ -125,13 +132,20 @@ function renderAvisos(online){
   </div>`);
 }
 async function avisoSave(patch){
-  try{ S.avisos={...S.avisos,...await API.saveNotifications(patch)}; renderAvisos(true); showToast('Avisos atualizados'); }
+  try{ S.avisos={...S.avisos,...await API.saveNotifications(patch)}; renderAvisos(!API.cloud); showToast('Avisos atualizados'); }
   catch(e){ const el=document.getElementById('avErr'); if(el) el.textContent=e.message||'Não foi possível salvar'; }
 }
 async function avisoRotate(){
   try{ const r=await API.rotateCalendar(); S.avisos.calendarUrl=r.calendarUrl; renderAvisos(true); }
   catch(e){ const el=document.getElementById('avErr'); if(el) el.textContent=e.message||'Não foi possível criar o link'; }
 }
+async function avisoToken(){
+  try{
+    const t=await API.noticeToken(); S.avisos.mailConfigured=true; renderAvisos(false);
+    document.getElementById('avTok').innerHTML=`<div class="av-url"><input readonly value="${esc(t)}" onclick="this.select()"><button onclick="navigator.clipboard.writeText('${esc(t)}').then(()=>showToast('Chave copiada'))">Copiar</button></div><p class="av-note">Aparece só agora. Cole no n8n; não mande por e-mail nem por conversa.</p>`;
+  }catch(e){ showToast(e.message,'var(--red)'); }
+}
+async function avisoTokenOff(){ try{ S.avisos={...S.avisos,...await API.noticeOff()}; renderAvisos(false); showToast('Automação desligada'); }catch(e){ showToast(e.message,'var(--red)'); } }
 async function avisoDisableCal(){ try{ await API.disableCalendar(); S.avisos.calendarUrl=null; renderAvisos(true); }catch(e){ showToast(e.message,'var(--red)'); } }
 async function avisoTest(){
   try{ const r=await API.testNotifications(); showToast(r.email||r.webhook?`Teste enviado${r.email?' por e-mail':''}${r.email&&r.webhook?' e':''}${r.webhook?' no canal':''}`:'Nada foi enviado. Confira as opções.'); }

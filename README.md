@@ -97,7 +97,7 @@ No VS Code: **Terminal › Executar Tarefa…** lista as mesmas ações, e **F5*
 - [Referência da API](docs/API.md)
 - [Front-end: módulos e como evoluir](docs/FRONTEND.md)
 - [Publicação e hospedagem](docs/DEPLOY.md)
-- [Autec com Supabase](docs/SUPABASE.md)
+- [Autec com Supabase](docs/SUPABASE.md) · [Colocar no ar: Vercel, Cloudflare e n8n](docs/PUBLICAR.md)
 - [Login com Google e Microsoft](docs/LOGIN_SOCIAL.md)
 - [Publicar e atualizar no GitHub (GitHub Desktop)](docs/GITHUB.md)
 - [Como contribuir (fluxo Git)](CONTRIBUTING.md)

@@ -208,6 +208,12 @@
     }
     putText(doc, sig, text) { return this.op('text.put', { doc, sig, text: text.split(String.fromCharCode(0)).join('') }); }
 
+    // ── avisos por e-mail (enviados pela automação do n8n) ──
+    notifications() { return this.op('notices.get'); }
+    saveNotifications(patch) { return this.op('notices.save', patch); }
+    async noticeToken() { return (await this.op('notices.token')).token; }
+    noticeOff() { return this.op('notices.off'); }
+
     // ── administração ──
     usage() { return this.op('usage'); }
     async users() { return (await this.op('users')).users; }

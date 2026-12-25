@@ -18,7 +18,8 @@ create table autec.settings (
   terms_version text not null default '2026-12',
   -- limites do plano grátis, com folga: ao chegar neles, o Autec recusa arquivos novos
   max_files_bytes bigint not null default 1000000000,
-  max_db_bytes bigint not null default 450000000
+  max_db_bytes bigint not null default 450000000,
+  notice_token_hash text -- chave da automação de avisos (n8n): só o resumo SHA-256 fica guardado
 );
 insert into autec.settings default values;
 
@@ -33,7 +34,11 @@ create table autec.profiles (
   created_at timestamptz not null default now(),
   last_login_at timestamptz,
   terms_version text,
-  terms_accepted_at timestamptz
+  terms_accepted_at timestamptz,
+  -- resumo por e-mail: só quem ligou recebe, e só os contratos de quem ligou saem do banco
+  notice_email boolean not null default false,
+  notice_days int not null default 30 check (notice_days between 1 and 365),
+  notice_frequency text not null default 'weekly' check (notice_frequency in ('daily', 'weekly'))
 );
 
 create table autec.spaces (
@@ -369,6 +374,68 @@ begin
   return jsonb_build_object('spaces', n);
 end $$;
 
+/* Avisos de vencimento por e-mail (enviados por uma automação externa, com chave própria). */
+create function autec.notice_prefs(p autec.profiles) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_build_object('email', p.notice_email, 'days', p.notice_days, 'frequency', p.notice_frequency, 'to', p.email,
+    'webhook', null, 'calendarUrl', null, 'mailConfigured', (select notice_token_hash is not null from autec.settings));
+$$;
+
+create function autec.notice_op(p autec.profiles, op text, args jsonb) returns jsonb
+language plpgsql set search_path = '' as $$
+declare k text;
+begin
+  if op = 'notices.save' then
+    if coalesce((args ->> 'days')::int, 30) not between 1 and 365 or coalesce(args ->> 'frequency', 'daily') not in ('daily', 'weekly') then
+      perform autec.fail(400, 'Opção inválida'); end if;
+    update autec.profiles set notice_email = coalesce((args ->> 'email')::boolean, notice_email), notice_days = coalesce((args ->> 'days')::int, notice_days),
+      notice_frequency = coalesce(args ->> 'frequency', notice_frequency) where id = p.id returning * into p;
+  elsif op = 'notices.token' then
+    if p.role <> 'admin' then perform autec.fail(403, 'Só administradores podem fazer isso'); end if;
+    k := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+    update autec.settings set notice_token_hash = encode(sha256(convert_to(k, 'utf8')), 'hex');
+    perform autec.log(p.id, op);
+    return jsonb_build_object('token', k);
+  elsif op = 'notices.off' then
+    if p.role <> 'admin' then perform autec.fail(403, 'Só administradores podem fazer isso'); end if;
+    update autec.settings set notice_token_hash = null;
+    perform autec.log(p.id, op);
+  end if;
+  return autec.notice_prefs(p);
+end $$;
+
+/* O que avisar hoje, por pessoa. A chave vem no cabeçalho x-autec-token e não serve para mais nada. */
+create function autec.notices_due(args jsonb) returns jsonb
+language plpgsql stable set search_path = '' as $$
+declare k text := coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-autec-token', '');
+  today date := (now() at time zone 'America/Sao_Paulo')::date;
+begin
+  if not exists (select 1 from autec.settings where notice_token_hash = encode(sha256(convert_to(k, 'utf8')), 'hex')) then
+    perform autec.fail(401, 'Chave da automação inválida'); end if;
+  return jsonb_build_object('today', today, 'people', (
+    with who as (
+      select * from autec.profiles where active and not pending and notice_email
+        and (notice_frequency = 'daily' or extract(isodow from today) = 1 or (args ->> 'force')::boolean)
+    ), docs as (
+      select w.id as who, coalesce(s.name, 'Meus contratos') as space, f.value as d
+      from who w join autec.space_members m on m.user_id = w.id join autec.spaces s on s.id = m.space_id,
+        jsonb_each(s.data -> 'files') k, jsonb_array_elements(k.value) f
+    ), ends as (
+      -- vale o maior término entre o contrato e os aditivos; com distrato, está encerrado
+      select r.who, r.space, r.d ->> 'name' as name, r.d ->> 'object' as object,
+        greatest(r.d ->> 'endDate', max(c.d ->> 'endDate') filter (where c.d ->> 'contractType' = 'Aditivo' and c.d ->> 'endDate' ~ '^\d{4}-\d\d-\d\d$')) as "end"
+      from docs r left join docs c on c.who = r.who and c.d ->> 'parentId' = r.d ->> 'id'
+      where coalesce(r.d ->> 'parentId', '') = '' and coalesce(r.d ->> 'contractType', '') <> 'Distrato'
+      group by r.who, r.space, r.d
+      having not coalesce(bool_or(c.d ->> 'contractType' = 'Distrato'), false)
+    )
+    select coalesce(jsonb_agg(jsonb_build_object('name', w.name, 'email', w.email, 'days', w.notice_days, 'items', i.items) order by w.id), '[]')
+    from who w join lateral (
+      select jsonb_agg(jsonb_build_object('name', e.name, 'object', e.object, 'space', e.space, 'end', e."end") order by e."end", e.name) as items
+      from ends e where e.who = w.id and e."end" ~ '^\d{4}-\d\d-\d\d$' and e."end" <= (today + w.notice_days)::text
+    ) i on i.items is not null));
+end $$;
+
 create function autec.dispatch(op text, args jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare p autec.profiles; s autec.spaces; q text; owner_space bigint; use jsonb;
@@ -377,6 +444,7 @@ begin
     return (select jsonb_build_object('ok', true, 'signup', allow_signup, 'approval', require_approval, 'domains', to_jsonb(allowed_domains)) from autec.settings);
   end if;
   if op = 'enter' then return autec.enter(args); end if;
+  if op = 'notices.due' then return autec.notices_due(args); end if;
   p := autec.me();
   case op
     when 'terms' then
@@ -427,6 +495,7 @@ begin
       if not autec.file_ok(args ->> 'doc', 'edit') then perform autec.fail(404, 'Arquivo não encontrado'); end if;
       insert into autec.document_texts (document_id, sig, body) values (args ->> 'doc', args ->> 'sig', args ->> 'text')
         on conflict (document_id) do update set sig = excluded.sig, body = excluded.body;
+    when 'notices.get', 'notices.save', 'notices.token', 'notices.off' then return autec.notice_op(p, op, args);
     when 'usage' then
       if p.role <> 'admin' then perform autec.fail(403, 'Só administradores podem fazer isso'); end if;
       return autec.usage();

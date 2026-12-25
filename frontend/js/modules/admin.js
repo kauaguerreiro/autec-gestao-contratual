@@ -7,6 +7,7 @@ const AUDIT_LBL={
   'workspace.save':'Salvou alterações','file.upload':'Enviou um arquivo','ai.message':'Usou a leitura por IA','user.update':'Alterou um usuário',
   'space.save':'Salvou alterações','file.view':'Abriu um arquivo','ai.extract':'Leu um contrato com IA','ai.object':'Resumiu o objeto com IA',
   'space.share':'Compartilhou um espaço','space.rename':'Renomeou um espaço compartilhado','space.delete':'Excluiu um espaço compartilhado',
+  'notices.token':'Criou a chave da automação de avisos','notices.off':'Desligou a automação de avisos',
   'member.add':'Deu acesso a um espaço','member.role':'Alterou o acesso de alguém','member.remove':'Removeu o acesso de alguém','member.leave':'Saiu de um espaço compartilhado',
   'user.approve':'Aprovou uma conta','user.transfer':'Transferiu os arquivos de uma conta','auth.logout_all':'Saiu de todos os aparelhos',
   'auth.terms_accepted':'Aceitou os termos','data.export':'Baixou os próprios dados (LGPD)'
