@@ -18,7 +18,7 @@ Este documento descreve as proteções da versão 2.0 e o que a equipe precisa f
 ## 2. Contas e sessões
 
 - **Só e-mail corporativo** (`ALLOWED_EMAIL_DOMAINS=renapsi.org.br`), no cadastro e no login com Google/Microsoft.
-- **Aprovação**: cadastros por e-mail e senha ficam pendentes até um admin aprovar (`REQUIRE_APPROVAL=true`). Isso impede que alguém crie conta com o e-mail de um colega antes dele. Login pela Microsoft/Google da empresa entra direto (o provedor já confirmou o e-mail).
+- **Aprovação (opcional, desligada)**: por padrão, quem se cadastra entra direto, sem ver contratos de ninguém. Com `REQUIRE_APPROVAL=true`, cadastros por e-mail e senha esperam um admin aprovar. Isso impede que alguém crie conta com o e-mail de um colega antes dele. Login pela Microsoft/Google da empresa entra direto (o provedor já confirmou o e-mail).
 - **Senhas**: mínimo de 10 caracteres com letras e números; armazenadas com bcrypt (custo 12).
 - **Tentativas**: 5 senhas erradas em 15 minutos bloqueiam a combinação e-mail+IP; há também limite por IP.
 - **Sessão**: cookie httpOnly (o JavaScript da página não lê o token), `SameSite=Strict`, `Secure` em produção, validade de 8 h. Proteção CSRF por cabeçalho obrigatório.
@@ -83,7 +83,7 @@ NODE_ENV=production
 JWT_SECRET=<64+ caracteres aleatórios>
 DATA_ENCRYPTION_KEY=<openssl rand -base64 48>   # guarde uma cópia segura!
 ALLOWED_EMAIL_DOMAINS=renapsi.org.br
-REQUIRE_APPROVAL=true
+REQUIRE_APPROVAL=false   # true = esperar aprovação do admin
 ALLOW_SIGNUP=true
 ```
 

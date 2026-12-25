@@ -24,7 +24,17 @@ describe('Supabase: banco e regras de acesso', () => {
     ana = await signup('ana'); bia = await signup('bia'); caio = await signup('caio');
   });
 
-  it('a primeira conta é administradora; as outras esperam aprovação', async () => {
+  it('no padrão, quem se cadastra entra direto como usuário comum', async () => {
+    const novo = await createFakeSupabase();
+    const conta = async (n: string) => (await novo.call(null, 'POST', '/auth/v1/signup', { email: n + '@x.com', password: 'senha12345' })).body as Session;
+    await novo.rpc(await conta('um'), 'enter', { terms: true });
+    const dois = await conta('dois'), r = await novo.rpc(dois, 'enter', { terms: true });
+    assert.equal(r.pending, undefined); assert.equal(r.user.role, 'user');
+    assert.equal((await novo.rpc(dois, 'spaces')).spaces.length, 1);
+  });
+
+  it('com a aprovação ligada, a primeira conta é administradora e as outras esperam', async () => {
+    await sb.db.query('update autec.settings set require_approval = true');
     assert.equal((await sb.rpc(ana, 'enter', { login: true, terms: true })).user.role, 'admin');
     for (const s of [bia, caio]) {
       assert.equal((await sb.rpc(s, 'enter', { terms: true })).pending, true);

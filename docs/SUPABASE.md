@@ -10,7 +10,7 @@ Enquanto `AUTEC_SUPABASE` (em `frontend/js/config.js`) estiver vazio, nada muda 
 3. Em **Authentication › Sign In / Providers › Email**: desligue **Confirm email** (o plano grátis envia só 2 e-mails por hora) e use senha mínima de 10 caracteres.
 4. Em `frontend/js/config.js`, preencha `AUTEC_SUPABASE` com o endereço do projeto e a chave **pública** (`sb_publishable_…`).
    A chave secreta (`sb_secret_…`) **nunca** entra no site nem no GitHub.
-5. **Crie a sua conta logo em seguida: a primeira conta vira administradora.** As próximas esperam a sua aprovação.
+5. **Crie a sua conta logo em seguida: a primeira conta vira administradora.** As próximas entram direto, vendo só o que é delas.
 6. Para aceitar só e-mails da empresa, rode no SQL Editor: `update autec.settings set allowed_domains = '{suaempresa.org.br}';`
 
 Ao entrar com o mesmo e-mail que já usava, o Autec oferece trazer os contratos guardados naquele navegador. A cópia local não é apagada.
@@ -30,7 +30,8 @@ Ao entrar com o mesmo e-mail que já usava, o Autec oferece trazer os contratos 
 - Os PDFs ficam num bucket privado, com o mesmo controle de acesso.
 - Desativar alguém, redefinir a senha ou "Sair de todos os aparelhos" vale na hora.
 - **Diferença para o servidor próprio:** lá os contratos têm uma criptografia extra, com chave da empresa. No Supabase a proteção é o controle de acesso do banco mais a criptografia de disco deles. Quem administra o projeto no Supabase consegue, tecnicamente, ler o banco. Proteja essa conta com verificação em duas etapas.
-- Sem confirmação de e-mail, o Autec não prova que a pessoa é dona do endereço. Confira quem é antes de aprovar.
+- Sem confirmação de e-mail, o Autec não prova que a pessoa é dona do endereço. Confira quem é antes de compartilhar um espaço.
+- Qualquer pessoa com o endereço do site consegue criar conta, usar o espaço grátis e buscar nome e e-mail dos colegas. Limite aos e-mails da organização (passo 6) ou volte a exigir aprovação: `update autec.settings set require_approval = true;`
 
 ## O que ainda não funciona neste modo
 

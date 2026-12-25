@@ -108,7 +108,7 @@ No VS Code: **Terminal › Executar Tarefa…** lista as mesmas ações, e **F5*
 
 - **Privado por padrão:** cada pessoa vê só os próprios contratos. Pastas são compartilhadas pelo dono, com acesso de **Leitor** ou **Editor**; o servidor confere a permissão em cada acesso. Administradores **não** veem contratos.
 - **Criptografia:** contratos, nomes de pastas e arquivos ficam criptografados (AES-256-GCM) no servidor; HTTPS em trânsito.
-- **Contas:** só e-mail corporativo, aprovação pelo administrador, senhas com bcrypt, bloqueio após tentativas erradas, sessão em cookie httpOnly com revogação imediata.
+- **Contas:** só e-mail corporativo, aprovação pelo administrador (opcional), senhas com bcrypt, bloqueio após tentativas erradas, sessão em cookie httpOnly com revogação imediata.
 - **Auditoria e LGPD:** registro de acessos, aceite dos termos com versão, exportação dos próprios dados.
 - Detalhes, responsabilidades da empresa e configuração de produção: [docs/SEGURANCA.md](docs/SEGURANCA.md).
 - Nunca versione o arquivo `backend/.env` e guarde `DATA_ENCRYPTION_KEY` num cofre de senhas.

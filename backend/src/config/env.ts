@@ -19,8 +19,8 @@ export const env = {
    * Vazio = qualquer domínio (use só em desenvolvimento).
    */
   allowedEmailDomains: str('ALLOWED_EMAIL_DOMAINS').toLowerCase().split(',').map((s) => s.trim().replace(/^@/, '')).filter(Boolean),
-  /** Contas criadas pelo cadastro ficam aguardando aprovação de um administrador. */
-  requireApproval: str('REQUIRE_APPROVAL', 'true') !== 'false',
+  /** Se ligado, contas criadas pelo cadastro esperam a aprovação de um administrador. Padrão: entram direto. */
+  requireApproval: str('REQUIRE_APPROVAL', 'false') === 'true',
   /**
    * Chave mestra da criptografia dos contratos e arquivos (AES-256-GCM).
    * Texto longo e aleatório (ex.: openssl rand -base64 48). Guarde uma cópia segura:

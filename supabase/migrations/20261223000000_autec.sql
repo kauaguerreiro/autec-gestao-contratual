@@ -5,7 +5,8 @@
 --  * O site chama uma única função, public.autec_api(op, args). Ela confere a sessão, se a conta está
 --    ativa e aprovada, e o papel da pessoa no espaço antes de cada operação.
 --  * Os arquivos ficam num bucket privado; as políticas usam o mesmo controle de papéis.
---  * A primeira conta criada vira administradora. As demais esperam aprovação.
+--  * A primeira conta criada vira administradora. As demais entram direto
+--    (para exigir aprovação: update autec.settings set require_approval = true).
 
 create schema if not exists autec;
 revoke all on schema autec from public;
@@ -13,7 +14,7 @@ revoke all on schema autec from public;
 create table autec.settings (
   id boolean primary key default true check (id),
   allow_signup boolean not null default true,
-  require_approval boolean not null default true,
+  require_approval boolean not null default false,
   allowed_domains text[] not null default '{}',
   terms_version text not null default '2026-12',
   -- limites do plano grátis, com folga: ao chegar neles, o Autec recusa arquivos novos
