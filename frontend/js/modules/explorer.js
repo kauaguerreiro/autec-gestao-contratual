@@ -563,7 +563,7 @@ function openEditModal(id){
     </div>
     <div style="margin-bottom:16px">
       <div class="modal-label">Responsável</div>
-      <input class="modal-input" id="ed_responsible" value="${esc(f.responsible||'')}" style="margin-bottom:0">
+      <input class="modal-input" id="ed_responsible" placeholder="Escolha um nome ou digite" ${PEOPLE_ATTR} value="${esc(f.responsible&&f.responsible!=='—'?f.responsible:'')}" style="margin-bottom:0">
     </div>
     <div class="modal-err" id="ed_err">
     </div>

@@ -278,11 +278,12 @@ function openFileDrawer(f){
         </div>
         <div class="cd-meta-row">
           <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.2"/><path d="M6 4v2.5l1.5 1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
-          Atualizado em ${fmtDate(f.updatedAt||'—')} · Responsável: <strong style="color:var(--t2)">${esc(f.responsible||'—')}</strong>
+          Atualizado em ${fmtDate(f.updatedAt||'—')} · Responsável: <strong id="drRespTop" style="color:var(--t2)">${esc(f.responsible||'—')}</strong>
         </div>
       </div>
 
       ${confHtml}
+      ${typeof respFieldHtml==='function'?respFieldHtml(f):''}
       ${typeof shDrawerBlock==='function'?shDrawerBlock(f):''}
       ${typeof agendaForFile==='function'?agendaForFile(f):''}
       ${typeof gestaoHtml==='function'&&(!f.contractType||f.contractType==='Principal')?gestaoHtml({file:f.id}):''}

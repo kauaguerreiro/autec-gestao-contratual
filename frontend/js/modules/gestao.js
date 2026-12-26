@@ -101,6 +101,66 @@ function gestaoRef(ref){
       saveData(); }};
 }
 
+// ── RESPONSÁVEL: escolhe um nome da equipe ou digita outro ──
+/* A lista vem da empresa: o administrador vê todos; os demais recebem os colegas ao digitar 3 letras
+   (o servidor não entrega a lista inteira para quem não é administrador). Nomes já usados também aparecem. */
+const PEOPLE={team:new Map(),at:0,who:null,inp:null,i:-1};
+const PEOPLE_ATTR='maxlength="120" autocomplete="off" role="combobox" aria-expanded="false" onfocus="peopleOpen(this)" onclick="peopleOpen(this)" oninput="peopleType(this)" onkeydown="peopleKey(event)" onblur="setTimeout(peopleClose,120)"';
+function peopleAll(){
+  const m=new Map(), add=(n,e)=>{ n=String(n||'').trim(); if(!n||n==='—') return; const k=norm(n), o=m.get(k); if(!o||(!o[1]&&e)) m.set(k,[n,e||'']); };
+  PEOPLE.team.forEach((name,email)=>add(name,email));
+  const me=getSession(); if(me) add(me.name,me.email);
+  allFilesList().forEach(f=>{ add(f.responsible); add(f.renewal?.owner); });
+  return [...m.values()].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR'));
+}
+/** Desenha a lista embaixo do campo. Sem q, mostra todos (mesmo com um nome já preenchido). */
+function peopleDraw(q){
+  const inp=PEOPLE.inp; if(!inp||!inp.isConnected) return peopleClose();
+  const t=norm(q||'').trim(), L=peopleAll().filter(([n,e])=>!t||norm(n+' '+e).includes(t)).slice(0,100);
+  let box=document.getElementById('peopleMenu');
+  if(!L.length){ box?.remove(); inp.setAttribute('aria-expanded','false'); return; }
+  if(!box){ box=document.createElement('div'); box.id='peopleMenu'; box.className='pp-menu'; box.setAttribute('role','listbox'); document.body.appendChild(box); }
+  PEOPLE.i=-1;
+  box.innerHTML=L.map(([n,e])=>`<div class="pp-opt" role="option" data-n="${esc(n)}" onmousedown="event.preventDefault();peoplePick(this.dataset.n)"><b>${esc(n)}</b>${e?`<small>${esc(e)}</small>`:''}</div>`).join('');
+  const r=inp.getBoundingClientRect(), below=innerHeight-r.bottom-12, up=below<160&&r.top>below;
+  box.style.cssText=`left:${r.left}px;width:${Math.max(r.width,Math.min(240,innerWidth-r.left-12))}px;max-height:${Math.min(260,up?r.top-12:below)}px;${up?`bottom:${innerHeight-r.top+4}px`:`top:${r.bottom+4}px`}`;
+  inp.setAttribute('aria-expanded','true');
+}
+function peopleClose(){ document.getElementById('peopleMenu')?.remove(); PEOPLE.inp?.setAttribute('aria-expanded','false'); }
+function peoplePick(n){ const i=PEOPLE.inp; peopleClose(); if(!i||i.value===n) return; i.value=n; i.dispatchEvent(new Event('change')); }
+async function peopleOpen(inp){
+  if(inp.disabled||(PEOPLE.inp===inp&&document.getElementById('peopleMenu'))) return;
+  PEOPLE.inp=inp; const who=getSession()?.id;
+  if(PEOPLE.who!==who){ PEOPLE.who=who; PEOPLE.team=new Map(); PEOPLE.at=0; } // outra conta neste navegador: começa do zero
+  peopleDraw();
+  if(!API.online||!isAdmin()||Date.now()-PEOPLE.at<60000) return;
+  try{ const L=await API.users(); PEOPLE.at=Date.now(); PEOPLE.team=new Map(L.filter(u=>u.active!==false).map(u=>[u.email,u.name])); if(document.activeElement===inp) peopleDraw(); }catch(e){ /* sem a lista, dá para digitar */ }
+}
+let peopleTimer=null;
+function peopleType(inp){
+  PEOPLE.inp=inp; peopleDraw(inp.value); const q=inp.value.trim(); clearTimeout(peopleTimer);
+  if(!API.online||isAdmin()||q.length<3) return;
+  peopleTimer=setTimeout(async()=>{ try{ (await API.directory(q)).forEach(u=>PEOPLE.team.set(u.email,u.name)); if(PEOPLE.inp===inp&&document.activeElement===inp) peopleDraw(inp.value); }catch(e){} },250);
+}
+function peopleKey(e){
+  const O=[...document.querySelectorAll('#peopleMenu .pp-opt')]; if(!O.length){ if(e.key==='ArrowDown') peopleDraw(); return; }
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); PEOPLE.i=(PEOPLE.i+(e.key==='ArrowDown'?1:-1)+O.length)%O.length; O.forEach((o,k)=>o.classList.toggle('on',k===PEOPLE.i)); O[PEOPLE.i].scrollIntoView({block:'nearest'}); }
+  else if(e.key==='Enter'&&O[PEOPLE.i]){ e.preventDefault(); peoplePick(O[PEOPLE.i].dataset.n); }
+  else if(e.key==='Escape'){ e.stopPropagation(); peopleClose(); }
+}
+document.addEventListener('scroll',e=>{ if(e.target.id!=='peopleMenu') peopleClose(); },true);
+function respFieldHtml(f){
+  const v=f.responsible&&f.responsible!=='—'?f.responsible:'';
+  return `<div class="cd-section"><div class="cd-section-title">Responsável pelo contrato</div>
+    <input class="modal-input" id="dr_resp" style="margin:0" aria-label="Responsável pelo contrato" placeholder="Escolha um nome ou digite" value="${esc(v)}" ${PEOPLE_ATTR} onchange="respSave('${f.id}',this.value)"></div>`;
+}
+function respSave(id,name){
+  const f=findFile(id); if(!f||!canEditFile(id)) return;
+  f.responsible=name.trim()||'—'; saveData(); gAfter();
+  const h=document.getElementById('drRespTop'); if(h) h.textContent=f.responsible;
+  showToast(name.trim()?'Responsável salvo':'Responsável retirado','var(--green)');
+}
+
 // ── bloco "Gestão do contrato" (detalhe do contrato e ficha da planilha) ──
 let GREF=null;
 function gestaoHtml(ref){
@@ -139,7 +199,7 @@ function gestaoHtml(ref){
       <div class="gs-h"><strong>Renovação</strong>${g.renew.status?`<span class="gs-badge info">${RENEW[g.renew.status]}${g.renew.owner?` · ${esc(g.renew.owner)}`:''}</span>`:''}</div>
       <div class="gs-row">
         <label>Situação <select ${dis} onchange="gSaveRenew({status:this.value})"><option value="">Ninguém cuidando</option>${Object.entries(RENEW).map(([k,l])=>`<option value="${k}" ${g.renew.status===k?'selected':''}>${l}</option>`).join('')}</select></label>
-        <label>Responsável <input value="${esc(g.renew.owner||'')}" placeholder="Nome" ${dis} onchange="gSaveRenew({owner:this.value.trim()})"></label>
+        <label>Responsável <input value="${esc(g.renew.owner||'')}" placeholder="Escolha ou digite" ${PEOPLE_ATTR} ${dis} onchange="gSaveRenew({owner:this.value.trim()})"></label>
         ${g.can&&me&&g.renew.owner!==me?`<button class="gs-btn" onclick="gSaveRenew({owner:'${esc(me).replace(/'/g,"\\'")}',status:'${g.renew.status||'negociando'}'})">Eu cuido</button>`:''}
       </div>
       <input class="gs-in" value="${esc(g.renew.note||'')}" placeholder="Anotação (ex.: proposta pedida em 10/12)" ${dis} onchange="gSaveRenew({note:this.value.trim()})">
