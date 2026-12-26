@@ -62,6 +62,9 @@ function domainProblem(email){
   return d.includes((email.split('@')[1]||'').toLowerCase())?null:'Use seu e-mail corporativo ('+d.map(x=>'@'+x).join(', ')+')';
 }
 
+/** Na nuvem, quem cria conta sem convite abre uma empresa nova. */
+function needsCompany(){ return !!API.cloud&&!API.invite; }
+
 let authTab = 'login';
 
 function switchTab(tab){
@@ -79,6 +82,7 @@ function renderAuthForm(){
   document.getElementById('authCard')?.classList.remove('plain');
   if(authTab === 'login'){
     el.innerHTML = `
+      ${API.invite?`<div class="auth-notice" role="status"><span>Você foi convidado para a equipe de <strong>${esc(API.invite.company)}</strong>. ${authTab==='login'?'Entre com o e-mail convidado para aceitar.':'Crie sua senha para entrar.'}</span></div>`:''}
       <div class="auth-field">
         <div class="auth-label">
           <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><rect x="1.5" y="5" width="11" height="8" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M4.5 5V3.5a2.5 2.5 0 015 0V5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
@@ -116,6 +120,7 @@ function renderAuthForm(){
     renderSocial();
   } else {
     el.innerHTML = `
+      ${API.invite?`<div class="auth-notice" role="status"><span>Você foi convidado para a equipe de <strong>${esc(API.invite.company)}</strong>. ${authTab==='login'?'Entre com o e-mail convidado para aceitar.':'Crie sua senha para entrar.'}</span></div>`:''}
       <div class="auth-field">
         <div class="auth-label">Nome completo</div>
         <div class="auth-input-wrap">
@@ -128,10 +133,18 @@ function renderAuthForm(){
         <div class="auth-label">E-mail corporativo</div>
         <div class="auth-input-wrap">
           <svg class="auth-input-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M2 6l6 4 6-4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-          <input class="auth-input has-icon" id="rg_email" type="email" placeholder="ana@empresa.com.br" oninput="validateRegister()">
+          <input class="auth-input has-icon" id="rg_email" type="email" placeholder="ana@empresa.com.br" oninput="validateRegister()" ${API.invite?`value="${esc(API.invite.email)}" readonly`:''}>
         </div>
         <div class="auth-error-msg" id="rg_email_err" style="display:none"></div>
       </div>
+      ${needsCompany()?`<div class="auth-field">
+        <div class="auth-label">Nome da empresa</div>
+        <div class="auth-input-wrap">
+          <svg class="auth-input-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 14V3.5A1.5 1.5 0 014.5 2h5A1.5 1.5 0 0111 3.5V14M11 7h1.5A1.5 1.5 0 0114 8.5V14M1.5 14h13M5.5 5.5h3M5.5 8.5h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          <input class="auth-input has-icon" id="rg_company" type="text" maxlength="120" placeholder="Nome da sua empresa" oninput="validateRegister()">
+        </div>
+        <div class="auth-hint" style="font-size:11.5px;color:var(--t3);margin-top:6px">Você será o administrador. Se sua empresa já usa o Autec, peça um convite.</div>
+      </div>`:''}
       <div class="auth-field">
         <div class="auth-label">Senha</div>
         <div class="auth-input-wrap">
@@ -229,7 +242,7 @@ function validateRegister(){
   const confirm=document.getElementById('rg_confirm')?.value||'';
   const terms=document.getElementById('rg_terms')?.checked;
   const btn=document.getElementById('rg_btn');
-  const filled = name.length>1 && /\S+@\S+\.\S+/.test(email) && !passProblem(pass) && pass===confirm;
+  const filled = name.length>1 && (!needsCompany()||(document.getElementById('rg_company')?.value||'').trim().length>1) && /\S+@\S+\.\S+/.test(email) && !passProblem(pass) && pass===confirm;
   const valid = filled && terms;
   if(btn) btn.disabled = !valid;
   const hint=document.getElementById('rg_terms_hint'); if(hint) hint.style.display=(filled&&!terms)?'block':'none';
@@ -238,7 +251,7 @@ function validateRegister(){
 // ── LOGIN ──
 /** Converte o usuário vindo do servidor para o formato de sessão da interface. */
 function sessionUser(u){
-  return {id:u.id,name:u.name,email:u.email,initials:u.initials,role:u.role==='admin'?'Administrador':'Usuário'};
+  return {id:u.id,name:u.name,email:u.email,initials:u.initials,company:u.company||'',role:u.role==='admin'?'Administrador':'Usuário'};
 }
 /** Depois do login no servidor: guarda a sessão e baixa o espaço de trabalho. */
 async function afterServerLogin(u,remember){
@@ -357,6 +370,9 @@ function doRegister(){
   if(pass!==confirm){fieldErr('rg_confirm_err','As senhas não coincidem'); setInputState('rg_confirm','error'); valid=false;}
   if(!valid) return;
 
+  const company=needsCompany()?(document.getElementById('rg_company')?.value||'').trim():undefined;
+  if(needsCompany()&&company.length<2) return showToast('Informe o nome da empresa','var(--amber)');
+
   const btn=document.getElementById('rg_btn');
   const showSuccess=(newUser)=>{
     document.getElementById('authFormArea').innerHTML=`
@@ -372,9 +388,10 @@ function doRegister(){
 
   if(API.online){
     if(btn){btn.disabled=true; btn.textContent='Criando conta…';}
-    API.register(name,email,pass).then(u=>u&&u.pending?(showPendingApproval(name),null):afterServerLogin(u,true).then(showSuccess)).catch(e=>{
+    const invited=!!API.invite;
+    API.register(name,email,pass,company).then(u=>u&&u.pending?(showPendingApproval(name),null):afterServerLogin(u,true).then(showSuccess)).catch(e=>{
       if(btn){btn.disabled=false; btn.textContent='Criar conta';}
-      if(e.status===409){fieldErr('rg_email_err','Este e-mail já está cadastrado'); setInputState('rg_email','error');}
+      if(e.status===409){fieldErr('rg_email_err',invited?'Este e-mail já tem conta. Use a aba Entrar para aceitar o convite.':'Este e-mail já está cadastrado'); setInputState('rg_email','error');}
       else if(e.details&&e.details.password){fieldErr('rg_pass_err',e.details.password[0]); setInputState('rg_pass','error');}
       else showToast(e.message,'var(--red)');
     });
@@ -754,11 +771,12 @@ function hideSplash(then,toLogin){
 }
 function initAuth(){
   const y=document.getElementById('authYear'); if(y) y.textContent=new Date().getFullYear();
-  document.documentElement.classList.toggle('no-signup',API.online&&!API.signup);
-  renderAuthForm();
+  document.documentElement.classList.toggle('no-signup',API.online&&!API.signup&&!API.invite);
+  if(API.invite) switchTab('register'); else renderAuthForm();
+  if(API.inviteExpired) setTimeout(()=>showToast('Este convite venceu ou já foi usado. Peça um novo ao administrador.','var(--amber)'),3200);
   if(API.online){
     // modo servidor: a sessão fica num cookie httpOnly; pergunta ao servidor se ela ainda vale
-    API.me().then(async u=>{ await afterServerLogin(u,true); showSessionApp(getSession()); })
+    API.me().then(async u=>{ await afterServerLogin(u,true); showSessionApp(getSession()); if(API.invite) setTimeout(()=>showToast('Você abriu um convite. Para aceitar, saia desta conta e entre com o e-mail convidado.','var(--amber)'),3500); })
       .catch(e=>{ API.authed=false; if(API.unreachable||e.status===0) setTimeout(()=>showToast('Sem conexão com a nuvem. Verifique a internet e recarregue a página.','var(--amber)'),1500); clearSession(); hideSplash(playAuthEnter,true); });
     return;
   }

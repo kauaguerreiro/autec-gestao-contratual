@@ -9,6 +9,7 @@ const AUDIT_LBL={
   'space.share':'Compartilhou um espaço','space.rename':'Renomeou um espaço compartilhado','space.delete':'Excluiu um espaço compartilhado',
   'notices.token':'Criou a chave da automação de avisos','notices.off':'Desligou a automação de avisos',
   'member.add':'Deu acesso a um espaço','member.role':'Alterou o acesso de alguém','member.remove':'Removeu o acesso de alguém','member.leave':'Saiu de um espaço compartilhado',
+  'company.rename':'Mudou o nome da empresa','invite.create':'Convidou uma pessoa','invite.delete':'Cancelou um convite',
   'user.approve':'Aprovou uma conta','user.transfer':'Transferiu os arquivos de uma conta','auth.logout_all':'Saiu de todos os aparelhos',
   'auth.terms_accepted':'Aceitou os termos','data.export':'Baixou os próprios dados (LGPD)'
 };
@@ -24,7 +25,7 @@ function openAccount(tab){
   makeModal(`<div class="modal acc-modal">
     <div class="acc-head">
       <div class="acc-avatar">${esc(u.initials||'?')}</div>
-      <div><div class="modal-title" style="margin:0">${esc(u.name||'')}</div><div class="acc-sub">${esc(u.email||'')} · ${esc(u.role||'')}</div></div>
+      <div><div class="modal-title" style="margin:0">${esc(u.name||'')}</div><div class="acc-sub">${esc(u.email||'')} · ${esc(u.role||'')}${u.company?' · '+esc(u.company):''}</div></div>
       <button class="drawer-close" style="margin-left:auto" onclick="closeModal()" aria-label="Fechar">${IC.close}</button>
     </div>
     <div class="acc-tabs">${tabs.map(([k,l])=>`<button class="acc-tab ${ACCOUNT.tab===k?'on':''}" onclick="openAccount('${k}')">${l}</button>`).join('')}</div>
@@ -74,8 +75,9 @@ async function renderUsersTab(){
   try{
     const users=await API.users(); const me=getSession()?.id;
     USERS_CACHE=users;
+    const co=API.cloud?await API.company():null;
     const pend=users.filter(u=>u.pending).length;
-    body.innerHTML=`<div class="acc-section-title">${users.length} usuário${users.length!==1?'s':''} na organização${pend?` · <span style="color:var(--amber)">${pend} aguardando aprovação</span>`:''}</div>
+    body.innerHTML=`${co?companyHTML(co):''}<div class="acc-section-title">${users.length} usuário${users.length!==1?'s':''} na ${co?'empresa':'organização'}${pend?` · <span style="color:var(--amber)">${pend} aguardando aprovação</span>`:''}</div>
       <p class="acc-note" style="margin-top:-4px">Administradores gerenciam contas, mas <b>não têm acesso aos contratos</b> de ninguém.</p>
       <div class="acc-users">${users.map(u=>u.pending?`<div class="acc-user pending">
         <div class="acc-avatar sm">${esc(u.initials)}</div>
@@ -91,10 +93,38 @@ async function renderUsersTab(){
         ${u.id===me?'':`<button class="btn-ghost acc-btn ${u.active?'danger':''}" onclick="toggleUser(${u.id},${!u.active})">${u.active?'Desativar':'Reativar'}</button>`}
         ${!u.active?`<button class="btn-ghost acc-btn" onclick="askTransfer(${u.id})">Transferir arquivos</button>`:''}
       </div>`).join('')}</div>
-      <p class="acc-note">Novas pessoas se cadastram pela tela de login com o e-mail corporativo e ${API.approval?'aparecem aqui para aprovação':'entram direto, sem ver contratos de ninguém'}. Ao desativar alguém, as sessões dela são encerradas na hora.</p><p class="acc-note" id="accUsage"></p>`;
-    if(API.cloud) API.usage().then(x=>{ const el=document.getElementById('accUsage'), mb=n=>Math.round(n/1048576).toLocaleString('pt-BR'); if(el) el.textContent=`Espaço usado no plano grátis: ${mb(x.files)} de ${mb(x.filesMax)} MB em arquivos e ${mb(x.db)} de ${mb(x.dbMax)} MB no banco. Perto do limite, o Autec para de aceitar arquivos novos; nada é cobrado.`; }).catch(()=>{});
+      <p class="acc-note">${co?'':`Novas pessoas se cadastram pela tela de login com o e-mail corporativo e ${API.approval?'aparecem aqui para aprovação':'entram direto, sem ver contratos de ninguém'}. `}Ao desativar alguém, as sessões dela são encerradas na hora.</p><p class="acc-note" id="accUsage"></p>`;
+    if(API.cloud) API.usage().then(x=>{ const el=document.getElementById('accUsage'), mb=n=>Math.round(n/1048576).toLocaleString('pt-BR'); if(el) el.textContent=`Espaço usado pela empresa: ${mb(x.files)} de ${mb(x.filesMax)} MB em arquivos.`; }).catch(()=>{});
   }catch(e){ body.innerHTML=`<div class="modal-err" style="display:block">${esc(e.message)}</div>`; }
 }
+// ── EMPRESA E CONVITES (Autec na nuvem) ──
+function companyHTML(co){
+  return `<div class="acc-section-title">Empresa</div>
+    <div class="av-url acc-line"><input id="co_name" maxlength="120" aria-label="Nome da empresa" value="${esc(co.name)}"><button onclick="saveCompany()">Salvar nome</button></div>
+    <div class="acc-section-title" style="margin-top:20px">Convidar para a equipe</div>
+    <div class="av-url acc-line"><input id="inv_email" type="email" aria-label="E-mail da pessoa" placeholder="E-mail da pessoa" onkeydown="if(event.key==='Enter')createInvite()">
+      <select class="modal-input acc-role" id="inv_role" aria-label="Perfil"><option value="user">Usuário</option><option value="admin">Administrador</option></select>
+      <button onclick="createInvite()">Criar convite</button></div>
+    <div class="modal-err" id="inv_err"></div><div id="inv_link"></div>
+    ${co.invites.length?`<div class="acc-users" style="margin-top:12px">${co.invites.map(i=>`<div class="acc-user"><div class="acc-user-main"><b>${esc(i.email)}</b><span>${i.role==='admin'?'Administrador':'Usuário'} · ${i.expired?'convite vencido':'convite até '+fmtDate(i.expiresAt.slice(0,10))}</span></div>
+      <button class="btn-ghost acc-btn danger" onclick="cancelInvite(${i.id})">Cancelar</button></div>`).join('')}</div>`:''}
+    <div style="height:20px"></div>`;
+}
+async function saveCompany(){
+  const name=document.getElementById('co_name').value.trim();
+  try{ await API.renameCompany(name); const s=getSession(); if(s){ s.company=name; saveSession(s,!!LS.getItem('lxv_session')); } openAccount('usuarios'); showToast('Nome da empresa salvo','var(--green)'); }
+  catch(e){ showToast(e.message,'var(--red)'); }
+}
+async function createInvite(){
+  const email=document.getElementById('inv_email').value.trim(), role=document.getElementById('inv_role').value, err=document.getElementById('inv_err');
+  err.style.display='none';
+  try{
+    const r=await API.createInvite(email,role); await renderUsersTab();
+    document.getElementById('inv_link').innerHTML=`<div class="av-url acc-line"><input readonly aria-label="Link do convite" value="${esc(r.link)}" onclick="this.select()"><button onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>showToast('Link copiado'))">Copiar link</button></div>
+      <p class="acc-note" style="margin-top:8px">Mande este link só para <b>${esc(email)}</b>. Ele aparece só agora, vale 7 dias e serve uma vez.</p>`;
+  }catch(e){ err.textContent=e.message; err.style.display='block'; }
+}
+async function cancelInvite(id){ try{ await API.deleteInvite(id); showToast('Convite cancelado'); renderUsersTab(); }catch(e){ showToast(e.message,'var(--red)'); } }
 let USERS_CACHE=[];
 async function approveUser(id){ try{ await API.approveUser(id); showToast('Conta aprovada','var(--green)'); renderUsersTab(); }catch(e){ showToast(e.message,'var(--red)'); } }
 function askTransfer(id){

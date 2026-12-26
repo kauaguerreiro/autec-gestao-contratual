@@ -34,11 +34,11 @@ export type Session = { access_token: string; refresh_token: string; expires_in:
 type Claims = { sub: string; session_id: string } | null;
 const json = (status: number, body: unknown) => ({ status, body });
 
-export async function createFakeSupabase() {
+export async function createFakeSupabase(between?: (db: PGlite, next: string) => Promise<unknown>) {
   const db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(PLATFORM);
   const dir = path.join(root, 'supabase/migrations');
-  for (const f of fs.readdirSync(dir).sort()) await db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
+  for (const f of fs.readdirSync(dir).sort()) { await between?.(db, f); await db.exec(fs.readFileSync(path.join(dir, f), 'utf8')); }
   const blobs = new Map<string, { type: string; body: Buffer }>();
   const refresh = new Map<string, string>(); // refresh token -> sessão
 

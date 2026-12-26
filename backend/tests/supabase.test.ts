@@ -24,26 +24,18 @@ describe('Supabase: banco e regras de acesso', () => {
     ana = await signup('ana'); bia = await signup('bia'); caio = await signup('caio');
   });
 
-  it('no padrão, quem se cadastra entra direto como usuário comum', async () => {
-    const novo = await createFakeSupabase();
-    const conta = async (n: string) => (await novo.call(null, 'POST', '/auth/v1/signup', { email: n + '@x.com', password: 'senha12345' })).body as Session;
-    await novo.rpc(await conta('um'), 'enter', { terms: true });
-    const dois = await conta('dois'), r = await novo.rpc(dois, 'enter', { terms: true });
-    assert.equal(r.pending, undefined); assert.equal(r.user.role, 'user');
-    assert.equal((await novo.rpc(dois, 'spaces')).spaces.length, 1);
-  });
-
-  it('com a aprovação ligada, a primeira conta é administradora e as outras esperam', async () => {
-    await sb.db.query('update autec.settings set require_approval = true');
-    assert.equal((await sb.rpc(ana, 'enter', { login: true, terms: true })).user.role, 'admin');
-    for (const s of [bia, caio]) {
-      assert.equal((await sb.rpc(s, 'enter', { terms: true })).pending, true);
-      await assert.rejects(sb.rpc(s, 'spaces'), status(401));
+  it('quem cria a empresa é o administrador; os colegas entram por convite', async () => {
+    const r = await sb.rpc(ana, 'enter', { login: true, terms: true, company: 'Alfa' });
+    assert.equal(r.user.role, 'admin'); assert.equal(r.user.company, 'Alfa');
+    for (const [s, n] of [[bia, 'bia'], [caio, 'caio']] as const) {
+      const { token } = await sb.rpc(ana, 'invite.create', { email: n.toUpperCase() + '@x.com', role: 'user' });
+      assert.deepEqual(await sb.rpc(null, 'invite.info', { token }), { company: 'Alfa', email: n + '@x.com' });
+      const u = (await sb.rpc(s, 'enter', { terms: true, invite: token })).user;
+      assert.equal(u.role, 'user'); assert.equal(u.company, 'Alfa');
+      assert.deepEqual(await sb.rpc(null, 'invite.info', { token }), {}, 'o convite serve uma vez');
     }
     const users = (await sb.rpc(ana, 'users')).users;
     idBia = users.find((u: any) => u.name === 'bia').id; idCaio = users.find((u: any) => u.name === 'caio').id;
-    await sb.rpc(ana, 'user.approve', { id: idBia }); await sb.rpc(ana, 'user.approve', { id: idCaio });
-    assert.equal((await sb.rpc(bia, 'enter')).user.role, 'user');
   });
 
   it('sem entrar, só a configuração pública responde', async () => {
@@ -53,11 +45,11 @@ describe('Supabase: banco e regras de acesso', () => {
 
   it('ninguém lê nem grava nas tabelas direto', async () => {
     const who = sb.claims(ana.access_token);
-    for (const t of ['settings', 'profiles', 'spaces', 'space_members', 'space_documents', 'document_texts', 'audit_log']) {
+    for (const t of ['settings', 'companies', 'invites', 'profiles', 'spaces', 'space_members', 'space_documents', 'document_texts', 'audit_log']) {
       await assert.rejects(sb.as(who, `select * from autec.${t}`), /permission denied/);
       await assert.rejects(sb.as(null, `select * from autec.${t}`), /permission denied/);
     }
-    for (const f of ['autec.usage()', "autec.fail(400, 'x')", "autec.log(1, 'x')", 'autec.members_json(1)']) await assert.rejects(sb.as(who, `select ${f}`), /permission denied/);
+    for (const f of ['autec.usage(1)', 'autec.new_secret()', "autec.fail(400, 'x')", "autec.log(1, 'x')", 'autec.members_json(1)']) await assert.rejects(sb.as(who, `select ${f}`), /permission denied/);
   });
 
   it('salva com controle de versão e guarda o arquivo', async () => {
@@ -91,7 +83,7 @@ describe('Supabase: banco e regras de acesso', () => {
   });
 
   it('quem não é administrador não administra', async () => {
-    for (const [op, a] of [['users', {}], ['audit', {}], ['usage', {}], ['user.update', { id: idBia, role: 'admin' }], ['user.password', { id: idCaio, password: 'outra12345' }], ['user.transfer', { id: idCaio, to: idBia }]] as const)
+    for (const [op, a] of [['users', {}], ['audit', {}], ['company.get', {}], ['company.rename', { name: 'x' }], ['invite.create', { email: 'z@x.com', role: 'admin' }], ['invite.delete', { id: 1 }], ['usage', {}], ['user.update', { id: idBia, role: 'admin' }], ['user.password', { id: idCaio, password: 'outra12345' }], ['user.transfer', { id: idCaio, to: idBia }]] as const)
       await assert.rejects(sb.rpc(bia, op, a), status(403));
     // dizer-se administrador nos dados do próprio cadastro não adianta
     await sb.db.query(`update auth.users set raw_user_meta_data = '{"role":"admin"}' where email = 'bia@x.com'`);
@@ -144,6 +136,9 @@ describe('Supabase: banco e regras de acesso', () => {
     await sb.db.query('update autec.settings set max_files_bytes = 1');
     await assert.rejects(sb.rpc(ana, 'file.claim', { id: p.id, doc: 'cheio' }), status(507));
     await sb.db.query('update autec.settings set max_files_bytes = 1000000000');
+    await sb.db.query('update autec.companies set max_files_bytes = 1');
+    await assert.rejects(sb.rpc(ana, 'file.claim', { id: p.id, doc: 'cheio' }), status(507), 'limite do plano da empresa');
+    await sb.db.query('update autec.companies set max_files_bytes = null');
   });
 
   it('troca de senha pelo administrador e desativação encerram as sessões', async () => {
@@ -190,7 +185,7 @@ describe('Supabase: banco e regras de acesso', () => {
     const due = (await sb.rpc(null, 'notices.due', {}, h)).people;
     assert.deepEqual(due.map((x: any) => x.email), ['ana@x.com']);
     assert.deepEqual(due[0].items.map((x: any) => x.name), ['n6.pdf', 'n7.pdf', 'n1.pdf']);
-    assert.equal(JSON.stringify((await sb.db.query('select * from autec.settings')).rows).includes(token), false);
+    assert.equal(JSON.stringify((await sb.db.query('select * from autec.companies')).rows).includes(token), false);
     await sb.rpc(ana, 'notices.off');
     await assert.rejects(sb.rpc(null, 'notices.due', {}, h), status(401));
   });
@@ -198,5 +193,127 @@ describe('Supabase: banco e regras de acesso', () => {
   it('sair de todos os aparelhos vale na hora', async () => {
     await sb.rpc(caio, 'logout.all');
     await assert.rejects(sb.rpc(caio, 'spaces'), status(401));
+  });
+});
+
+describe('Supabase: uma empresa contra a outra', () => {
+  let sb: SB, ana: Session, bia: Session, zeca: Session, idAna: number, idZeca: number, tokenAna: string;
+  const signup = async (name: string) => (await sb.call(null, 'POST', '/auth/v1/signup', { email: name + '@x.com', password: 'senha12345', data: { name } })).body as Session;
+  const me = async (s: Session) => (await sb.rpc(s, 'enter')).user;
+  const mine = async (s: Session) => (await sb.rpc(s, 'spaces')).spaces.find((x: any) => x.kind === 'personal');
+  const names = async (s: Session) => (await sb.rpc(s, 'users')).users.map((u: any) => u.name);
+
+  before(async () => {
+    sb = await createFakeSupabase();
+    ana = await signup('ana'); zeca = await signup('zeca'); bia = await signup('bia');
+    await sb.rpc(ana, 'enter', { terms: true, company: 'Alfa' }); await sb.rpc(zeca, 'enter', { terms: true, company: 'Zeta' });
+    idAna = (await me(ana)).id; idZeca = (await me(zeca)).id;
+    const p = await mine(ana);
+    await sb.rpc(ana, 'file.claim', { id: p.id, doc: 'a1' });
+    await sb.call(ana, 'POST', '/storage/v1/object/autec-docs/a1', PDF, 'application/pdf');
+    await sb.rpc(ana, 'space.save', { id: p.id, rev: 0, data: space({ folders: [{ id: 'f', name: 'Obras', children: [] }], files: { root: [{ ...doc('a1'), contractType: 'Principal', endDate: '2020-01-01' }], f: [doc('a2')] } }) });
+  });
+
+  it('cada administrador só enxerga e só mexe na própria empresa', async () => {
+    assert.equal((await me(zeca)).role, 'admin');
+    assert.deepEqual(await names(ana), ['ana']); assert.deepEqual(await names(zeca), ['zeca']);
+    assert.equal((await sb.rpc(zeca, 'audit', { limit: 500 })).entries.some((e: any) => e.user === 'ana'), false);
+    for (const [op, a] of [['user.password', { id: idAna, password: 'invadida123' }], ['user.update', { id: idAna, active: false }], ['user.update', { id: idAna, role: 'user' }], ['user.transfer', { id: idAna, to: idZeca }]] as const)
+      await assert.rejects(sb.rpc(zeca, op, a), status(404));
+    assert.equal((await sb.call(null, 'POST', '/auth/v1/token?grant_type=password', { email: 'ana@x.com', password: 'senha12345' })).status, 200);
+    assert.equal((await sb.rpc(zeca, 'usage')).files, 0); assert.equal((await sb.rpc(ana, 'usage')).files, PDF.length);
+  });
+
+  it('não acha, não convida para espaço e não abre nada da outra empresa', async () => {
+    assert.deepEqual((await sb.rpc(zeca, 'directory', { q: 'x.com' })).users, []);
+    assert.deepEqual((await sb.rpc(zeca, 'directory', { q: 'ana' })).users, []);
+    const p = await mine(ana), d = p.data;
+    const sid = (await sb.rpc(ana, 'space.share', { from: p.id, rev: p.rev, name: 'Obras', rest: space({ files: { root: d.files.root } }), part: space({ files: { root: [doc('a2')] } }) })).spaceId;
+    await assert.rejects(sb.rpc(ana, 'member.add', { id: sid, email: 'zeca@x.com', role: 'viewer' }), status(404));
+    assert.equal((await sb.call(zeca, 'GET', '/storage/v1/object/authenticated/autec-docs/a1')).status, 400);
+    await assert.rejects(sb.rpc(zeca, 'members', { id: sid }), status(404));
+    // mesmo com acesso total ao banco, a mistura é recusada
+    const [ca, cz] = (await sb.db.query<any>('select company_id c from autec.profiles where id in ($1, $2) order by id', [idAna, idZeca])).rows.map((x) => x.c);
+    for (const c of [ca, cz]) await assert.rejects(sb.db.query("insert into autec.space_members (space_id, user_id, company_id, role) values ($1, $2, $3, 'viewer')", [sid, idZeca, c]), /foreign key/);
+    await assert.rejects(sb.db.query("insert into autec.spaces (kind, owner_id, company_id) values ('shared', $1, $2)", [idAna, cz]), /foreign key/);
+  });
+
+  it('a chave de avisos de uma empresa não mostra a outra', async () => {
+    for (const s of [ana, zeca]) await sb.rpc(s, 'notices.save', { email: true, frequency: 'daily' });
+    tokenAna = (await sb.rpc(ana, 'notices.token')).token;
+    assert.equal((await sb.rpc(zeca, 'notices.get')).mailConfigured, false);
+    const { token } = await sb.rpc(zeca, 'notices.token');
+    assert.deepEqual((await sb.rpc(null, 'notices.due', {}, { 'x-autec-token': token })).people, []);
+    assert.deepEqual((await sb.rpc(null, 'notices.due', {}, { 'x-autec-token': tokenAna })).people.map((x: any) => x.email), ['ana@x.com']);
+    await sb.rpc(zeca, 'notices.off');
+    assert.equal((await sb.rpc(ana, 'notices.get')).mailConfigured, true);
+  });
+
+  it('convite: só para o e-mail convidado, com prazo, cancelável e trocável', async () => {
+    const make = async () => (await sb.rpc(ana, 'invite.create', { email: 'bia@x.com', role: 'user' })).token;
+    const t1 = await make(), t2 = await make(), intruso = await signup('intruso');
+    await assert.rejects(sb.rpc(bia, 'enter', { invite: t1 }), status(410), 'o link antigo para de valer');
+    await assert.rejects(sb.rpc(intruso, 'enter', { invite: t2 }), status(410));
+    await assert.rejects(sb.rpc(bia, 'enter', { invite: 'x'.repeat(64) }), status(410));
+    await sb.db.query("update autec.invites set expires_at = now() - interval '1 minute'");
+    await assert.rejects(sb.rpc(bia, 'enter', { invite: t2 }), status(410));
+    const t3 = await make(), id = (await sb.rpc(ana, 'company.get')).invites[0].id;
+    await sb.rpc(zeca, 'invite.delete', { id });
+    assert.equal((await sb.rpc(ana, 'company.get')).invites.length, 1, 'outra empresa não cancela');
+    assert.deepEqual((await sb.rpc(zeca, 'company.get')).invites, []);
+    await sb.rpc(ana, 'invite.delete', { id });
+    await assert.rejects(sb.rpc(bia, 'enter', { invite: t3 }), status(410));
+    assert.equal(JSON.stringify((await sb.db.query('select * from autec.audit_log')).rows).includes(t3), false);
+    await assert.rejects(sb.rpc(ana, 'invite.create', { email: 'ana@x.com', role: 'user' }), status(409));
+    await assert.rejects(sb.rpc(ana, 'invite.create', { email: 'nada', role: 'user' }), status(400));
+    await assert.rejects(sb.rpc(ana, 'invite.create', { email: 'bia@x.com', role: 'dono' }), status(400));
+  });
+
+  it('quem criou conta sem abrir o convite ainda pode aceitar, se não tiver nada guardado', async () => {
+    assert.equal((await sb.rpc(bia, 'enter', { terms: true, company: 'Engano' })).user.company, 'Engano');
+    await sb.rpc(bia, 'spaces');
+    const { token } = await sb.rpc(ana, 'invite.create', { email: 'bia@x.com', role: 'user' });
+    const u = (await sb.rpc(bia, 'enter', { login: true, invite: token })).user;
+    assert.equal(u.company, 'Alfa'); assert.equal(u.role, 'user');
+    assert.equal((await sb.rpc(bia, 'spaces')).spaces.length, 1);
+    assert.deepEqual(await names(ana), ['ana', 'bia']);
+    assert.equal((await sb.db.query("select 1 from autec.companies where name = 'Engano'")).rows.length, 0);
+    // quem já tem contratos não é levado
+    const t = (await sb.rpc(zeca, 'invite.create', { email: 'ana@x.com', role: 'user' })).token;
+    await assert.rejects(sb.rpc(ana, 'enter', { invite: t }), status(409));
+    assert.equal((await me(ana)).company, 'Alfa');
+  });
+
+  it('empresa suspensa perde o acesso na hora, sem afetar a outra', async () => {
+    await sb.db.query("update autec.companies set active = false where name = 'Alfa'");
+    await assert.rejects(sb.rpc(ana, 'spaces'), status(401)); await assert.rejects(sb.rpc(ana, 'enter'), status(403));
+    assert.equal((await sb.call(ana, 'GET', '/storage/v1/object/authenticated/autec-docs/a1')).status, 400);
+    await assert.rejects(sb.rpc(null, 'notices.due', {}, { 'x-autec-token': tokenAna }), status(401));
+    assert.equal((await sb.rpc(zeca, 'spaces')).spaces.length, 1);
+    await sb.db.query('update autec.companies set active = true');
+    assert.equal((await sb.call(ana, 'GET', '/storage/v1/object/authenticated/autec-docs/a1')).status, 200);
+  });
+
+  it('com a criação de empresas fechada, só entra quem tem convite', async () => {
+    await sb.db.query('update autec.settings set allow_signup = false');
+    const dani = await signup('dani');
+    await assert.rejects(sb.rpc(dani, 'enter', { company: 'Nova' }), status(403));
+    const { token } = await sb.rpc(zeca, 'invite.create', { email: 'dani@x.com', role: 'admin' });
+    assert.equal((await sb.rpc(dani, 'enter', { invite: token })).user.role, 'admin');
+  });
+
+  it('a atualização mantém contas e contratos que já existiam', async () => {
+    const old = await createFakeSupabase(async (db, next) => {
+      if (!next.includes('empresas')) return;
+      await db.exec(`insert into auth.users (email) values ('um@x.com'), ('dois@x.com');
+        insert into autec.profiles (uid, name, email, role, pending) select id, email, email, case when email like 'um%' then 'admin' else 'user' end, email like 'dois%' from auth.users;
+        insert into autec.spaces (kind, owner_id, data, rev) select 'personal', id, '{"folders":[],"files":{"root":[{"id":"x1"}]}}', 3 from autec.profiles where role = 'admin';
+        insert into autec.space_members (space_id, user_id, role) select id, owner_id, 'owner' from autec.spaces;
+        insert into autec.audit_log (user_id, action) select id, 'auth.register' from autec.profiles;`);
+    });
+    const rows = (await old.db.query<any>(`select p.email, p.active, c.name, s.rev, m.role from autec.profiles p join autec.companies c on c.id = p.company_id
+      left join autec.spaces s on s.owner_id = p.id and s.company_id = c.id left join autec.space_members m on m.space_id = s.id and m.company_id = c.id order by p.email desc`)).rows;
+    assert.deepEqual(rows, [{ email: 'um@x.com', active: true, name: 'Minha empresa', rev: 3, role: 'owner' }, { email: 'dois@x.com', active: false, name: 'Minha empresa', rev: null, role: null }]);
+    assert.equal((await old.db.query('select 1 from autec.audit_log where company_id is null')).rows.length, 0);
   });
 });

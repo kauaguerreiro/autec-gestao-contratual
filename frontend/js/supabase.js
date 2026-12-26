@@ -10,7 +10,7 @@
   const cfg = window.AUTEC_SUPABASE || {};
   const url = String(cfg.url || '').replace(/\/+$/, ''), key = String(cfg.key || '');
   if (!url || !key) return;
-  const BUCKET = 'autec-docs', SESSION = 'autec_sb_session', MAX_FILE = 50 * 1024 * 1024;
+  const BUCKET = 'autec-docs', SESSION = 'autec_sb_session', INVITE = 'autec_convite', MAX_FILE = 50 * 1024 * 1024;
   const MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
 
   class SupabaseApi extends window.AutecApi {
@@ -91,10 +91,24 @@
       document.documentElement.classList.add('api-mode');
       try {
         const c = await this.op('config', {}, { quiet: true });
-        this.signup = c.signup !== false; this.domains = c.domains || []; this.approval = !!c.approval;
+        this.signup = c.signup !== false; this.domains = []; this.approval = false;
+        await this._readInvite();
       } catch (e) { this.unreachable = true; }
       return true;
     }
+
+    /** Link de convite (#convite=…): sai da barra de endereço e fica só nesta aba até a pessoa entrar. */
+    async _readInvite() {
+      const m = location.hash.match(/^#convite=([a-z0-9]{40,100})$/);
+      if (m) { SS.setItem(INVITE, m[1]); history.replaceState(null, '', location.pathname + location.search); }
+      const token = SS.getItem(INVITE);
+      this.invite = null;
+      if (!token) return;
+      const i = await this.op('invite.info', { token }, { quiet: true });
+      if (i.company) this.invite = { ...i, token };
+      else { SS.removeItem(INVITE); this.inviteExpired = true; }
+    }
+    dropInvite() { SS.removeItem(INVITE); this.invite = null; }
 
     // ── autenticação ──
     async _enter(args) {
@@ -111,13 +125,19 @@
     }
     async login(email, password, remember = true) {
       this._keep(await this._authCall('token?grant_type=password', { email, password }), remember);
-      return this._enter({ login: true });
+      return this._join({ login: true });
     }
-    async register(name, email, password) {
+    /** Entra e, se a pessoa veio por um convite, usa o convite. */
+    async _join(args) {
+      const u = await this._enter({ ...args, ...(this.invite ? { invite: this.invite.token } : {}) });
+      this.dropInvite();
+      return u;
+    }
+    async register(name, email, password, company) {
       const s = await this._authCall('signup', { email, password, data: { name } });
       if (!s.access_token) throw new ApiError(403, 'Conta criada. Confirme pelo link enviado ao seu e-mail e depois entre.');
       this._keep(s, true);
-      return this._enter({ login: true, terms: true });
+      return this._join({ login: true, terms: true, company });
     }
     async oauthLogin() { throw new ApiError(400, 'Entre com e-mail e senha'); }
     async me() {
@@ -219,7 +239,13 @@
     usage() { return this.op('usage'); }
     async users() { return (await this.op('users')).users; }
     updateUser(id, data) { return this.op('user.update', { id, ...data }); }
-    approveUser(id) { return this.op('user.approve', { id }); }
+    company() { return this.op('company.get'); }
+    renameCompany(name) { return this.op('company.rename', { name }); }
+    async createInvite(email, role) {
+      const r = await this.op('invite.create', { email, role });
+      return { ...r, link: location.origin + location.pathname + '#convite=' + r.token };
+    }
+    deleteInvite(id) { return this.op('invite.delete', { id }); }
     resetPassword(id, password) { return this.op('user.password', { id, password }); }
     transferUser(id, to) { return this.op('user.transfer', { id, to }); }
     async audit(limit = 80) { return (await this.op('audit', { limit })).entries; }
@@ -252,4 +278,6 @@
   }
 
   window.API = new SupabaseApi();
+  // convite aberto com o Autec já na tela: o navegador só troca o final do endereço, então recarrega
+  addEventListener('hashchange', () => { if (location.hash.startsWith('#convite=')) location.reload(); });
 })();
