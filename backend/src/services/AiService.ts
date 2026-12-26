@@ -19,7 +19,8 @@ export class AiService {
     const content = input.pdf
       ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: input.pdf.toString('base64') } }, ask]
       : [{ type: 'text', text: `<documento>\n${(input.text ?? '').slice(0, 180_000)}\n</documento>` }, ask];
-    return this.call(EXTRACT_SYSTEM, content, 1000);
+    // 4000: a ficha completa (várias partes, observações) passa de 1000 e chegava cortada
+    return this.call(EXTRACT_SYSTEM, content, 4000);
   }
 
   /** Resume o objeto do contrato em um rótulo curto. */
@@ -44,6 +45,7 @@ export class AiService {
       console.error('Anthropic', res.status, data?.error?.message);
       throw new HttpError(res.status === 429 ? 429 : 502, msg);
     }
+    if (data.stop_reason === 'max_tokens' && maxTokens >= 1000) throw new HttpError(502, 'A resposta da IA ficou longa demais e veio cortada. Tente ler de novo.');
     const text = (data.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');
     return { text, usage: data.usage };
   }

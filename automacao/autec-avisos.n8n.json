@@ -1,0 +1,180 @@
+{
+  "id": "autecAvisos00001",
+  "name": "Autec: avisos de vencimento por e-mail",
+  "active": false,
+  "nodes": [
+    {
+      "id": "a1",
+      "name": "Todo dia útil às 8h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a2",
+      "name": "Preencha aqui",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "url",
+              "type": "string",
+              "value": "https://SEU-PROJETO.supabase.co"
+            },
+            {
+              "id": "s2",
+              "name": "chavePublica",
+              "type": "string",
+              "value": "sb_publishable_COLE_AQUI"
+            },
+            {
+              "id": "s3",
+              "name": "remetente",
+              "type": "string",
+              "value": "avisos@suaempresa.org.br"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a3",
+      "name": "Buscar vencimentos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}/rest/v1/rpc/autec_api",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.chavePublica }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{ \"op\": \"notices.due\", \"args\": {} }",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "a4",
+      "name": "Montar e-mails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Uma mensagem por pessoa, com o que já venceu e o que está para vencer.\nconst { today, people } = $input.first().json;\nconst esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';');\nconst br = (d) => d.split('-').reverse().join('/');\nconst left = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 864e5);\nconst when = (n) => n === 0 ? 'vence hoje' : n > 0 ? `vence em ${n} dia${n === 1 ? '' : 's'}` : `venceu há ${-n} dia${n === -1 ? '' : 's'}`;\nreturn (people || []).map((p) => {\n  const items = p.items.map((x) => ({ ...x, n: left(x.end) })).filter((x) => Number.isFinite(x.n));\n  const late = items.filter((x) => x.n < 0).reverse(), soon = items.filter((x) => x.n >= 0);\n  const table = (title, l) => !l.length ? '' : `<h3 style=\"font:600 14px Arial;margin:22px 0 6px\">${title} (${l.length})</h3><table style=\"width:100%;border-collapse:collapse;font:13px Arial\">` +\n    l.slice(0, 40).map((x) => `<tr><td style=\"padding:8px;border-top:1px solid #E6EAF0\"><b>${esc(x.name)}</b><br><span style=\"color:#5B6B80\">${esc([x.object, x.space].filter(Boolean).join(' · '))}</span></td><td style=\"padding:8px;border-top:1px solid #E6EAF0;white-space:nowrap\">${when(x.n)}<br><span style=\"color:#5B6B80\">${br(x.end)}</span></td></tr>`).join('') +\n    `</table>${l.length > 40 ? `<p style=\"font:12px Arial\">E mais ${l.length - 40}.</p>` : ''}`;\n  const parts = [soon.length && `${soon.length} a vencer`, late.length && `${late.length} vencido${late.length === 1 ? '' : 's'}`].filter(Boolean).join(' e ');\n  return { json: { total: items.length, to: p.email, subject: `Autec: contratos com ${parts}`,\n    html: `<div style=\"max-width:640px;margin:auto;color:#0F1B2D\"><p style=\"font:14px Arial\">Olá, ${esc(p.name.split(' ')[0])}.</p>${table(`Vencem nos próximos ${p.days} dias`, soon)}${table('Já venceram, sem distrato', late)}<p style=\"font:12px Arial;color:#5B6B80;margin-top:28px\">Para parar de receber, desligue o e-mail em Avisos de vencimento, no Autec.</p></div>` } };\n}).filter((m) => m.json.total);"
+      }
+    },
+    {
+      "id": "a5",
+      "name": "Enviar",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "={{ $('Preencha aqui').first().json.remetente }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveDataSuccessExecution": "none"
+  },
+  "connections": {
+    "Todo dia útil às 8h": {
+      "main": [
+        [
+          {
+            "node": "Preencha aqui",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preencha aqui": {
+      "main": [
+        [
+          {
+            "node": "Buscar vencimentos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar vencimentos": {
+      "main": [
+        [
+          {
+            "node": "Montar e-mails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar e-mails": {
+      "main": [
+        [
+          {
+            "node": "Enviar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

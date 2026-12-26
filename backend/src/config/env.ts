@@ -19,8 +19,8 @@ export const env = {
    * Vazio = qualquer domínio (use só em desenvolvimento).
    */
   allowedEmailDomains: str('ALLOWED_EMAIL_DOMAINS').toLowerCase().split(',').map((s) => s.trim().replace(/^@/, '')).filter(Boolean),
-  /** Contas criadas pelo cadastro ficam aguardando aprovação de um administrador. */
-  requireApproval: str('REQUIRE_APPROVAL', 'true') !== 'false',
+  /** Se ligado, contas criadas pelo cadastro esperam a aprovação de um administrador. Padrão: entram direto. */
+  requireApproval: str('REQUIRE_APPROVAL', 'false') === 'true',
   /**
    * Chave mestra da criptografia dos contratos e arquivos (AES-256-GCM).
    * Texto longo e aleatório (ex.: openssl rand -base64 48). Guarde uma cópia segura:
@@ -52,6 +52,15 @@ export const env = {
   anthropicModel: str('ANTHROPIC_MODEL', 'claude-sonnet-4-6'),
   /** Endereço da API da Anthropic (troque só para testes ou proxy corporativo). */
   anthropicBaseUrl: str('ANTHROPIC_BASE_URL', 'https://api.anthropic.com').replace(/\/$/, ''),
+
+  /** Avisos por e-mail (opcional). Sem SMTP_HOST, o e-mail fica desligado e a agenda e o Teams/Slack seguem funcionando. */
+  smtpHost: str('SMTP_HOST'),
+  smtpPort: Number(str('SMTP_PORT', '587')),
+  smtpUser: str('SMTP_USER'),
+  smtpPass: str('SMTP_PASS'),
+  mailFrom: str('MAIL_FROM'),
+  /** Endereço público do Autec, usado nos links de agenda (ex.: https://autec.renapsi.org.br). Vazio = o endereço da requisição. */
+  publicUrl: str('PUBLIC_URL').replace(/\/$/, ''),
 
   /** Pasta do front-end servida pelo próprio back-end. */
   frontendDir: path.resolve(str('FRONTEND_DIR', '../frontend')),

@@ -24,7 +24,7 @@ Erros: `{ "error": { "message": "Texto para o usuário", "details": { … } } }`
 | Rota | Descrição |
 |---|---|
 | `GET /health` | Pública. `{ ok, ai, signup, approval, domains, oauth, version }` |
-| `POST /auth/register` | `{ name, email, password, acceptTerms: true }`. Primeiro cadastro = admin (201). Demais: `202 { pending: true }` até aprovação |
+| `POST /auth/register` | `{ name, email, password, acceptTerms: true }`. Primeiro cadastro = admin (201). Demais entram direto (201); com `REQUIRE_APPROVAL=true`, `202 { pending: true }` até aprovação |
 | `POST /auth/login` | `{ email, password }` → `{ user }` + cookie. 5 erros em 15 min bloqueiam (429) |
 | `POST /auth/oauth` | `{ provider: "google"\|"microsoft", idToken }` |
 | `POST /auth/logout` | Apaga o cookie |

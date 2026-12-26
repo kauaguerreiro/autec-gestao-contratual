@@ -26,16 +26,17 @@ npm run dev       # inicia em http://localhost:3000
 ```
 
 Abra **http://localhost:3000**, clique em **Criar conta**. O primeiro cadastro vira **administrador**.
-Administradores gerenciam usuários, redefinem senhas e consultam a auditoria pelo ícone de engrenagem no rodapé do menu.
+Administradores gerenciam usuários, redefinem senhas e consultam o histórico pelo ícone de engrenagem no rodapé do menu.
 Para ativar a leitura por IA, coloque sua chave em `backend/.env` (`ANTHROPIC_API_KEY=...`) e reinicie.
 
 ---
 
-## Dois modos de funcionamento
+## Três modos de funcionamento
 
 | Modo | Quando acontece | Onde ficam os dados |
 |---|---|---|
 | **Servidor** | O site é aberto pelo back-end (`npm run dev` ou servidor publicado) | Banco de dados e pasta de arquivos do servidor, compartilhados pela equipe |
+| **Supabase** | `AUTEC_SUPABASE` preenchido em `frontend/js/config.js` ([como ligar](docs/SUPABASE.md)) | Banco e arquivos no Supabase, compartilhados pela equipe |
 | **Local** | O `index.html` é aberto sem back-end (ex.: GitHub Pages, ou abrindo o arquivo direto) | Apenas no navegador de quem está usando — **só para demonstração, não use contratos reais** |
 
 A detecção é automática (`frontend/js/api.js`).
@@ -96,6 +97,7 @@ No VS Code: **Terminal › Executar Tarefa…** lista as mesmas ações, e **F5*
 - [Referência da API](docs/API.md)
 - [Front-end: módulos e como evoluir](docs/FRONTEND.md)
 - [Publicação e hospedagem](docs/DEPLOY.md)
+- [Autec com Supabase](docs/SUPABASE.md) · [Colocar no ar: Vercel, Cloudflare e n8n](docs/PUBLICAR.md)
 - [Login com Google e Microsoft](docs/LOGIN_SOCIAL.md)
 - [Publicar e atualizar no GitHub (GitHub Desktop)](docs/GITHUB.md)
 - [Como contribuir (fluxo Git)](CONTRIBUTING.md)
@@ -106,7 +108,7 @@ No VS Code: **Terminal › Executar Tarefa…** lista as mesmas ações, e **F5*
 
 - **Privado por padrão:** cada pessoa vê só os próprios contratos. Pastas são compartilhadas pelo dono, com acesso de **Leitor** ou **Editor**; o servidor confere a permissão em cada acesso. Administradores **não** veem contratos.
 - **Criptografia:** contratos, nomes de pastas e arquivos ficam criptografados (AES-256-GCM) no servidor; HTTPS em trânsito.
-- **Contas:** só e-mail corporativo, aprovação pelo administrador, senhas com bcrypt, bloqueio após tentativas erradas, sessão em cookie httpOnly com revogação imediata.
+- **Contas:** só e-mail corporativo, aprovação pelo administrador (opcional), senhas com bcrypt, bloqueio após tentativas erradas, sessão em cookie httpOnly com revogação imediata.
 - **Auditoria e LGPD:** registro de acessos, aceite dos termos com versão, exportação dos próprios dados.
 - Detalhes, responsabilidades da empresa e configuração de produção: [docs/SEGURANCA.md](docs/SEGURANCA.md).
 - Nunca versione o arquivo `backend/.env` e guarde `DATA_ENCRYPTION_KEY` num cofre de senhas.

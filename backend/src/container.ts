@@ -10,6 +10,8 @@ import { AiService } from './services/AiService.js';
 import { AuditService } from './services/AuditService.js';
 import { AuthService } from './services/AuthService.js';
 import { FileStorageService } from './services/FileStorageService.js';
+import { IndexService } from './services/IndexService.js';
+import { NotificationService } from './services/NotificationService.js';
 import { OAuthService } from './services/OAuthService.js';
 import { SpaceService } from './services/SpaceService.js';
 import { DataCipher } from './utils/crypto.js';
@@ -18,7 +20,7 @@ import { DataCipher } from './utils/crypto.js';
  * Monta as dependências da aplicação (injeção de dependência manual).
  * Cada camada recebe apenas o que precisa: repositórios → serviços → controladores.
  */
-export function buildContainer(opts: { databaseFile?: string; storageDir?: string; encryptionKey?: string } = {}) {
+export function buildContainer(opts: { databaseFile?: string; storageDir?: string; encryptionKey?: string; mailTransport?: ConstructorParameters<typeof NotificationService>[5] } = {}) {
   const database = Database.open(opts.databaseFile ?? env.databaseFile);
   database.migrate();
   const db = database.db;
@@ -41,6 +43,8 @@ export function buildContainer(opts: { databaseFile?: string; storageDir?: strin
     auth: new AuthService(repos.users, repos.orgs, audit),
     ai: new AiService(),
     oauth: new OAuthService(),
+    indices: new IndexService(),
+    notifications: new NotificationService(db, repos.users, spaces, cipher, audit, opts.mailTransport),
   };
   migrateLegacy(db, { spaces: repos.spaces, users: repos.users, files, spaceService: spaces });
   audit.purge(env.auditRetentionDays);

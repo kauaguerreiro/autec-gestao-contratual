@@ -5,7 +5,7 @@ function init(){
   //  - modo servidor: applyWorkspace (auth.js)
   //  - modo local: useLocalUser (data.js), um conjunto de dados por conta
   loadData();
-  S.view='dashboard'; S.folder=null;
+  S.view='planilhas'; S.folder=null;
   S.expandedFolders=new Set();
   refreshAll();
   initAuth();

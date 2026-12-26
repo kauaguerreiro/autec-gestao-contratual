@@ -17,7 +17,7 @@ O GitHub Pages hospeda **apenas arquivos estáticos**, então lá o Autec roda e
 2. **New › Blueprint** e selecione o repositório: o `render.yaml` cria o serviço com disco persistente.
 3. Preencha `ANTHROPIC_API_KEY` quando solicitado. `JWT_SECRET` e `DATA_ENCRYPTION_KEY` são gerados automaticamente.
 4. **Copie o valor de `DATA_ENCRYPTION_KEY`** (Render › serviço › Environment) para o cofre de senhas da empresa. Sem ela, os contratos criptografados não podem ser recuperados.
-5. Acesse a URL gerada e crie o primeiro usuário (administrador). Os próximos cadastros (só `@renapsi.org.br`) aguardam a sua aprovação em **Conta › Usuários**.
+5. Acesse a URL gerada e crie o primeiro usuário (administrador). Os próximos cadastros (só `@renapsi.org.br`) entram direto e aparecem em **Conta › Usuários**.
 6. Use **somente** o endereço do Render para contratos reais. O GitHub Pages é apenas demonstração.
 
 Detalhes de segurança e LGPD: [SEGURANCA.md](SEGURANCA.md).
@@ -47,7 +47,7 @@ Coloque um proxy com HTTPS na frente (Nginx, Caddy, IIS…).
 | `JWT_EXPIRES_IN` | 8h | Validade da sessão |
 | `DATA_ENCRYPTION_KEY` | — | **Obrigatória em produção.** Chave da criptografia dos contratos (guarde uma cópia!) |
 | `ALLOWED_EMAIL_DOMAINS` | (vazio) | Domínios de e-mail aceitos, ex.: `renapsi.org.br` |
-| `REQUIRE_APPROVAL` | true | Novas contas aguardam aprovação de um admin |
+| `REQUIRE_APPROVAL` | false | `true` faz novas contas esperarem a aprovação de um admin |
 | `TERMS_VERSION` | 2026-12 | Versão dos termos; ao mudar, todos aceitam de novo |
 | `AUDIT_RETENTION_DAYS` | 1825 | Retenção da auditoria |
 | `AI_HOURLY_LIMIT` | 120 | Leituras por IA por pessoa por hora |

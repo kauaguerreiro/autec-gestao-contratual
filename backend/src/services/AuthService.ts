@@ -32,7 +32,7 @@ export function emailAllowed(email: string): boolean {
 /**
  * Cadastro, login e sessões.
  * - A primeira pessoa cadastrada cria a organização e vira administradora.
- * - As demais ficam "aguardando aprovação" até um administrador liberar (REQUIRE_APPROVAL).
+ * - As demais ficam "aguardando aprovação" só se REQUIRE_APPROVAL=true; no padrão, entram direto.
  * - A sessão é um JWT com "versão": trocar a senha, desativar ou sair de todos os aparelhos invalida as sessões antigas.
  */
 export class AuthService {

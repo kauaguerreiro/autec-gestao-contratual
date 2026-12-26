@@ -8,9 +8,9 @@ const root = path.resolve('frontend');
 let html = readFileSync(path.join(root, 'index.html'), 'utf8');
 
 html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (_, href) =>
-  `<style>\n${readFileSync(path.join(root, href), 'utf8')}\n</style>`);
+  `<style>\n${readFileSync(path.join(root, href.split("?")[0]), 'utf8')}\n</style>`);
 html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (_, src) =>
-  `<script>\n${readFileSync(path.join(root, src), 'utf8').replace(/<\/script>/g, '<\\/script>')}\n</script>`);
+  `<script>\n${readFileSync(path.join(root, src.split("?")[0]), 'utf8').replace(/<\/script>/g, '<\\/script>')}\n</script>`);
 const fav = readFileSync(path.join(root, 'assets/favicon.svg'), 'utf8');
 html = html.replace(/<link rel="icon" href="assets\/favicon.svg"[^>]*>/, `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(fav)}">`);
 

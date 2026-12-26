@@ -1,0 +1,14 @@
+# n8n grátis (edição Community) neste computador. Abra http://localhost:5678 depois de: docker compose up -d
+# Só acessível deste computador. Os avisos só saem com o computador e o Docker ligados.
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.20
+    restart: unless-stopped
+    ports: ["127.0.0.1:5678:5678"]
+    environment:
+      GENERIC_TIMEZONE: America/Sao_Paulo
+      TZ: America/Sao_Paulo
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    volumes: [n8n_data:/home/node/.n8n]
+volumes:
+  n8n_data:

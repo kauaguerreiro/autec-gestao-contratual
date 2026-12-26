@@ -45,6 +45,30 @@ export interface SpaceData {
   folders: FolderNode[];
   files: Record<string, ContractDocument[]>;
   alerts: Record<string, number>;
+  /** Planilhas de controle por pasta ('root' = raiz do espaço). */
+  sheets?: Record<string, SheetData[]>;
+  /** Fornecedores por pasta e CNPJ: documentos com validade (certidões, seguro, garantia). */
+  vendors?: Record<string, Record<string, VendorData>>;
+}
+
+export interface VendorDoc { id: string; type: string; valid?: string; note?: string }
+export interface VendorNota { id: string; n: string; dt: string; comp?: string; v: number; c?: string }
+export interface VendorData { name?: string; docs: VendorDoc[]; notas?: VendorNota[] }
+
+export interface SheetData {
+  id: string;
+  name: string;
+  cols: string[];
+  rows: string[][];
+  map: Record<string, number>;
+  /** nº de cada linha no arquivo original */
+  lines?: number[];
+  /** aba do Excel de onde veio */
+  sheetName?: string;
+  importedAt?: string;
+  updatedAt?: string;
+  /** contrato a pagar ('out') ou a receber ('in'), por linha */
+  flows?: Record<string, 'in' | 'out'>;
 }
 
 export interface FolderNode {
