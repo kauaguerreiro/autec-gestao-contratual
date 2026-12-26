@@ -15,7 +15,7 @@ window.AUTEC_API_URL = '';
  * no Supabase e o Autec não precisa de servidor próprio. Vazio = desligado.
  *   key: a chave PÚBLICA ("sb_publishable_…"). NUNCA coloque aqui a chave secreta ("sb_secret_…").
  */
-window.AUTEC_SUPABASE = { url: '', key: '' };
+window.AUTEC_SUPABASE = { url: 'https://nhkemgkcxpjzgdisxcvr.supabase.co', key: 'sb_publishable_0KKvI6y74FlM88vs8Dm6Kg_2_89O1CR' };
 
 /**
  * Login com Google / Microsoft (veja docs/LOGIN_SOCIAL.md).
