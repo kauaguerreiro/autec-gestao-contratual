@@ -21,7 +21,7 @@ function openAccount(tab){
   ACCOUNT.tab=tab||ACCOUNT.tab||'conta';
   if(!isAdmin()&&ACCOUNT.tab!=='conta') ACCOUNT.tab='conta';
   const u=getSession()||{};
-  const tabs=[['conta','Minha conta'],...(isAdmin()?[['usuarios','Usuários'],['auditoria','Auditoria']]:[])];
+  const tabs=[['conta','Minha conta'],...(isAdmin()?[['usuarios','Usuários'],['auditoria','Histórico']]:[])];
   makeModal(`<div class="modal acc-modal">
     <div class="acc-head">
       <div class="acc-avatar">${esc(u.initials||'?')}</div>
@@ -153,7 +153,7 @@ function askTransfer(id){
   const from=USERS_CACHE.find(u=>u.id===id); const me=getSession()?.id;
   const opts=USERS_CACHE.filter(u=>u.active&&!u.pending&&u.id!==id);
   document.getElementById('accBody').innerHTML=`<div class="acc-section-title">Transferir os arquivos de ${esc(from?.name||'')}</div>
-    <p class="acc-note">Use quando a pessoa saiu da empresa. Os espaços dela (pessoais e compartilhados que ela criou) passam para a conta escolhida, que vira dona. A ação fica registrada na auditoria.</p>
+    <p class="acc-note">Use quando a pessoa saiu da empresa. Os espaços dela (pessoais e compartilhados que ela criou) passam para a conta escolhida, que vira dona. A ação fica registrada no histórico.</p>
     <div class="modal-label">Transferir para</div>
     <select class="modal-input" id="acc_to">${opts.map(u=>`<option value="${u.id}">${esc(u.name)} (${esc(u.email)})${u.id===me?' — você':''}</option>`).join('')}</select>
     <div class="modal-err" id="acc_err"></div>

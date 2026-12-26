@@ -26,7 +26,7 @@ npm run dev       # inicia em http://localhost:3000
 ```
 
 Abra **http://localhost:3000**, clique em **Criar conta**. O primeiro cadastro vira **administrador**.
-Administradores gerenciam usuários, redefinem senhas e consultam a auditoria pelo ícone de engrenagem no rodapé do menu.
+Administradores gerenciam usuários, redefinem senhas e consultam o histórico pelo ícone de engrenagem no rodapé do menu.
 Para ativar a leitura por IA, coloque sua chave em `backend/.env` (`ANTHROPIC_API_KEY=...`) e reinicie.
 
 ---
