@@ -93,14 +93,15 @@ async function renderUsersTab(){
         ${u.id===me?'':`<button class="btn-ghost acc-btn ${u.active?'danger':''}" onclick="toggleUser(${u.id},${!u.active})">${u.active?'Desativar':'Reativar'}</button>`}
         ${!u.active?`<button class="btn-ghost acc-btn" onclick="askTransfer(${u.id})">Transferir arquivos</button>`:''}
       </div>`).join('')}</div>
-      <p class="acc-note">${co?'':`Novas pessoas se cadastram pela tela de login com o e-mail corporativo e ${API.approval?'aparecem aqui para aprovação':'entram direto, sem ver contratos de ninguém'}. `}Ao desativar alguém, as sessões dela são encerradas na hora.</p><p class="acc-note" id="accUsage"></p>`;
+      <p class="acc-note">${co?'':`Novas pessoas se cadastram pela tela de login com o e-mail corporativo e ${API.approval?'aparecem aqui para aprovação':'entram direto, sem ver contratos de ninguém'}. `}Ao desativar alguém, as sessões dela são encerradas na hora.</p><p class="acc-note" id="accUsage"></p>${co?`<div class="modal-err" id="co_err"></div><div class="modal-actions" style="margin-top:16px"><button class="btn-save" onclick="saveCompany()">Salvar</button></div>`:''}`;
     if(API.cloud) API.usage().then(x=>{ const el=document.getElementById('accUsage'), mb=n=>Math.round(n/1048576).toLocaleString('pt-BR'); if(el) el.textContent=`Espaço usado pela empresa: ${mb(x.files)} de ${mb(x.filesMax)} MB em arquivos.`; }).catch(()=>{});
   }catch(e){ body.innerHTML=`<div class="modal-err" style="display:block">${esc(e.message)}</div>`; }
 }
 // ── EMPRESA E CONVITES (Autec na nuvem) ──
 function companyHTML(co){
+  const typed=document.getElementById('co_name')?.value; // a lista se redesenha ao convidar: não perde o nome digitado
   return `<div class="acc-section-title">Empresa</div>
-    <div class="av-url acc-line"><input id="co_name" maxlength="120" aria-label="Nome da empresa" value="${esc(co.name)}"><button onclick="saveCompany()">Salvar nome</button></div>
+    <div class="av-url acc-line"><input id="co_name" maxlength="120" aria-label="Nome da empresa" value="${esc(typed??co.name)}" data-saved="${esc(co.name)}"></div>
     <div class="acc-section-title" style="margin-top:20px">Convidar para a equipe</div>
     <div class="av-url acc-line"><input id="inv_email" type="email" aria-label="E-mail da pessoa" placeholder="E-mail da pessoa" onkeydown="if(event.key==='Enter')createInvite()">
       <select class="modal-input acc-role" id="inv_role" aria-label="Perfil"><option value="user">Usuário</option><option value="admin">Administrador</option></select>
@@ -110,18 +111,39 @@ function companyHTML(co){
       <button class="btn-ghost acc-btn danger" onclick="cancelInvite(${i.id})">Cancelar</button></div>`).join('')}</div>`:''}
     <div style="height:20px"></div>`;
 }
+async function saveCompanyName(){
+  const el=document.getElementById('co_name'), name=el.value.trim();
+  if(name===el.dataset.saved) return;
+  await API.renameCompany(name); el.dataset.saved=name;
+  const s=getSession(); if(s){ s.company=name; saveSession(s,!!LS.getItem('lxv_session')); }
+}
 async function saveCompany(){
-  const name=document.getElementById('co_name').value.trim();
-  try{ await API.renameCompany(name); const s=getSession(); if(s){ s.company=name; saveSession(s,!!LS.getItem('lxv_session')); } openAccount('usuarios'); showToast('Nome da empresa salvo','var(--green)'); }
-  catch(e){ showToast(e.message,'var(--red)'); }
+  const err=document.getElementById('co_err');
+  const fail=m=>{ err.textContent=m; err.style.display='block'; };
+  err.style.display='none';
+  if(document.getElementById('inv_email').value.trim()) return fail('Falta clicar em Criar convite. Se não for convidar, apague o e-mail digitado.');
+  try{
+    await saveCompanyName();
+    closeModal(); showToast('Alterações salvas','var(--green)');
+  }catch(e){ fail(e.message); }
+}
+/** Mensagem pronta com o link, para abrir no e-mail de quem convida. */
+function inviteMail(email,company,link){
+  const subject=`Convite para o Autec: ${company}`;
+  const body=`Olá!\n\nVocê foi convidado para a equipe de ${company} no Autec, o sistema de gestão de contratos.\n\nPara entrar, abra este link e crie sua senha:\n${link}\n\nO link vale 7 dias e só funciona com este e-mail. Não encaminhe para outras pessoas.`;
+  const q=o=>Object.entries(o).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+  return { gmail:'https://mail.google.com/mail/?'+q({view:'cm',fs:1,to:email,su:subject,body}), app:`mailto:${encodeURIComponent(email)}?`+q({subject,body:body.replace(/\n/g,'\r\n')}) };
 }
 async function createInvite(){
   const email=document.getElementById('inv_email').value.trim(), role=document.getElementById('inv_role').value, err=document.getElementById('inv_err');
   err.style.display='none';
   try{
+    await saveCompanyName(); // o convite sai com o nome que está na tela
     const r=await API.createInvite(email,role); await renderUsersTab();
+    const m=inviteMail(email,r.name,r.link);
     document.getElementById('inv_link').innerHTML=`<div class="av-url acc-line"><input readonly aria-label="Link do convite" value="${esc(r.link)}" onclick="this.select()"><button onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>showToast('Link copiado'))">Copiar link</button></div>
-      <p class="acc-note" style="margin-top:8px">Mande este link só para <b>${esc(email)}</b>. Ele aparece só agora, vale 7 dias e serve uma vez.</p>`;
+      <div class="acc-send"><a class="btn-save" href="${esc(m.gmail)}" target="_blank" rel="noopener noreferrer">Enviar pelo Gmail</a><a class="btn-ghost" href="${esc(m.app)}">Enviar por outro e-mail</a></div>
+      <p class="acc-note" style="margin-top:8px">A mensagem para <b>${esc(email)}</b> abre pronta; é só clicar em enviar. O link aparece só agora, vale 7 dias e serve uma vez.</p>${/^(localhost|127\.)/.test(location.hostname)?'<p class="acc-note" style="color:var(--amber);margin-top:4px">Por enquanto este link só abre neste computador, porque o Autec ainda não está publicado.</p>':''}`;
   }catch(e){ err.textContent=e.message; err.style.display='block'; }
 }
 async function cancelInvite(id){ try{ await API.deleteInvite(id); showToast('Convite cancelado'); renderUsersTab(); }catch(e){ showToast(e.message,'var(--red)'); } }
