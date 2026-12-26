@@ -52,7 +52,8 @@ export interface SpaceData {
 }
 
 export interface VendorDoc { id: string; type: string; valid?: string; note?: string }
-export interface VendorData { name?: string; docs: VendorDoc[] }
+export interface VendorNota { id: string; n: string; dt: string; comp?: string; v: number; c?: string }
+export interface VendorData { name?: string; docs: VendorDoc[]; notas?: VendorNota[] }
 
 export interface SheetData {
   id: string;

@@ -260,7 +260,7 @@ function gDocAdd(){
 }
 function gDocDel(id){
   const g=gestaoRef(GREF); if(!g||!g.can) return; const v=vendorOf(g.fid,g.cnpj); if(!v) return;
-  v.docs=v.docs.filter(d=>d.id!==id); if(!v.docs.length) delete DATA.vendors[topFolderOf(g.fid)][g.cnpj];
+  v.docs=v.docs.filter(d=>d.id!==id); if(!v.docs.length&&!v.notas?.length) delete DATA.vendors[topFolderOf(g.fid)][g.cnpj];
   saveData(); gRefresh(); gAfter();
 }
 

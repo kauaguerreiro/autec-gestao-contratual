@@ -246,18 +246,20 @@ describe('Autec API 2.0', () => {
     const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
     const mine = (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.kind === 'personal');
     const sheet = { id: 'sh_g', name: 'Controle', cols: ['Nº', 'Fornecedor', 'Fim'], rows: [['G1', 'Fornecedor G', '01/01/2030']], map: { numero: 0, fornecedor: 1, fim: 2 },
-      renew: { 'n:g1': { status: 'negociando', owner: 'Bia', notice: 60, index: 'IPCA' } },
+      renew: { 'n:g1': { status: 'negociando', owner: 'Bia', notice: 60, index: 'IPCA' } }, caca: { 'n:g1|2026-12': { s: 'cob', v: 120.5, at: '2026-12-20' } },
       lastChange: { at: new Date().toISOString(), added: ['G1 · Fornecedor G'], removed: [], changed: [{ key: 'G1', field: 'Fim', from: '01/01/2029', to: '01/01/2030' }] },
       source: { kind: 'graph', url: 'https://empresa.sharepoint.com/:x:/s/j/abc', syncedAt: new Date().toISOString() } };
     const body = { rev: mine.rev, folders: [{ id: 'f_plan', name: 'Planilhas', children: [] }], alerts: {}, sheets: { f_plan: [sheet] },
       files: { root: [], f_plan: [{ id: 'doc_g', name: 'Contrato G', contractType: 'Principal', endDate: day(40), noticeDays: 30, renewal: { status: 'renovar', owner: 'Bia' },
         payments: { '2026-12': { paid: true, at: '2026-12-10', amount: 5380, nf: '1234' } }, history: [{ id: 'hx1', date: '2026-11-20', text: 'Proposta enviada', by: 'Bia' }] },
         { id: 'doc_g2', name: 'Aditivo G', contractType: 'Aditivo', parentId: 'doc_g', linkManual: true }] },
-      vendors: { f_plan: { '11222333000144': { name: 'Fornecedor G', docs: [{ id: 'vd1', type: 'CNDT Trabalhista', valid: day(12) }] } }, f_sumiu: { '1': { docs: [] } } } };
+      vendors: { f_plan: { '11222333000144': { name: 'Fornecedor G', docs: [{ id: 'vd1', type: 'CNDT Trabalhista', valid: day(12) }], notas: [{ id: 'nf1', n: '77', dt: '2026-12-05', v: 120.5, c: 'f:doc_g' }] } }, f_sumiu: { '1': { docs: [] } } } };
     assert.equal((await bia.call('PUT', `/spaces/${mine.id}`, body)).status, 200);
     const back = (await bia.call('GET', '/spaces')).json.spaces.find((s: any) => s.id === mine.id).data;
     assert.deepEqual(Object.keys(back.vendors), ['f_plan'], 'documentos de pasta inexistente são descartados');
     assert.equal(back.vendors.f_plan['11222333000144'].docs[0].type, 'CNDT Trabalhista');
+    assert.deepEqual(back.vendors.f_plan['11222333000144'].notas, [{ id: 'nf1', n: '77', dt: '2026-12-05', v: 120.5, c: 'f:doc_g' }]);
+    assert.equal(back.sheets.f_plan[0].caca['n:g1|2026-12'].s, 'cob');
     const sh = back.sheets.f_plan[0];
     assert.equal(sh.renew['n:g1'].notice, 60);
     assert.equal(sh.lastChange.changed[0].to, '01/01/2030');

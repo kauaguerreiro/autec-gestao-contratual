@@ -486,7 +486,8 @@ document.addEventListener('drop',e=>{
   if(!dragHasFiles(e)) return;
   e.preventDefault(); hideDragOverlay();
   if(!appVisible()) return;
-  collectDropped(e.dataTransfer).then(entries=>startUpload(entries)).catch(()=>showToast('Não foi possível ler os arquivos soltos','var(--red)'));
+  collectDropped(e.dataTransfer).then(entries=>{ const xml=entries.filter(x=>/\.xml$/i.test(x.file.name)), rest=entries.filter(x=>!xml.includes(x)); // nota fiscal vai para o Caça-prejuízo
+    if(xml.length) cpImport(xml.map(x=>x.file)); if(rest.length||!xml.length) return startUpload(rest); }).catch(()=>showToast('Não foi possível ler os arquivos soltos','var(--red)'));
 });
 
 // Lê arquivos e pastas soltos, preservando a hierarquia de pastas

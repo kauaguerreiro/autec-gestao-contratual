@@ -61,6 +61,8 @@ const sheetSchema = z.object({
     notice: z.number().int().min(0).max(3650).optional(), index: z.string().max(20).optional(), pct: z.number().min(0).max(1000).optional() })).optional(),
   /** Por linha: contrato a pagar ('out') ou a receber ('in'), quando difere da regra do espaço. */
   flows: z.record(z.string(), z.enum(['in', 'out'])).optional(),
+  /** Caça-prejuízo, por linha e mês: o que a pessoa decidiu sobre cada caso. */
+  caca: z.record(z.string(), z.object({ s: z.enum(['cob', 'rec', 'ok']), v: z.number(), at: z.string().max(40).optional() })).optional(),
   /** O que mudou na última atualização da planilha. */
   lastChange: z.object({
     at: z.string().max(40),
@@ -75,6 +77,8 @@ const sheetSchema = z.object({
 const vendorSchema = z.object({
   name: z.string().max(300).optional(),
   docs: z.array(z.object({ id: z.string().max(80), type: z.string().max(120), valid: z.string().max(40).optional(), note: z.string().max(500).optional() })).max(100),
+  /** Notas fiscais lidas do XML (só estes campos; o arquivo não é guardado). `c` = contrato escolhido pela pessoa. */
+  notas: z.array(z.object({ id: z.string().max(80), n: z.string().max(40), dt: z.string().max(10), comp: z.string().max(7).optional(), v: z.number().nonnegative(), c: z.string().max(400).optional() })).max(5000).optional(),
 });
 
 export const spaceSaveSchema = z.object({
