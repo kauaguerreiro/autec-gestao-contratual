@@ -281,7 +281,7 @@ function applyAIResult(f,r){
   f.endDate=isoOk(r.data_termino)?r.data_termino:'—';
   if(Number(r.aviso_previo_dias)>0) f.noticeDays=Math.round(Number(r.aviso_previo_dias));
   if(typeof r.renovacao_automatica==='boolean') f.autoRenew=r.renovacao_automatica;
-  if(r.indice_reajuste){ const ix=String(r.indice_reajuste).toUpperCase().replace(/\s+/g,'').replace('IGPM','IGP-M').replace('IPCFIPE','IPC-FIPE').replace('IGPDI','IGP-DI'); f.readjIndex=ix==='PERCENTUAL'?'Percentual':ix; }
+  if(r.indice_reajuste){ const ix=String(r.indice_reajuste).toUpperCase().replace(/\s+/g,'').replace('IGPM','IGP-M').replace('IPCFIPE','IPC-FIPE').replace('IGPDI','IGP-DI'); f.readjIndex=ix==='PERCENTUAL'?'Percentual':READJ_INDEX.includes(ix)?ix:String(r.indice_reajuste).trim().slice(0,40); f.readjAi=true; }
   if(Number(r.reajuste_percentual)>0) f.readjPct=Number(r.reajuste_percentual);
   const partes=Array.isArray(r.partes)?r.partes.filter(p=>p&&p.nome):[];
   if(partes.length){

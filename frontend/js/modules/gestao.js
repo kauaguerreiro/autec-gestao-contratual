@@ -82,8 +82,8 @@ function gestaoRef(ref){
   if(ref.file){
     const f=findFile(ref.file); if(!f) return null; const fid=fileFolderId(f.id);
     return {can:canEditFile(f.id),fid,end:effEnd(f),start:f.startDate,value:parseVal(f.value),cnpj:(f.cnpj||[]).map(cnpjKey).filter(x=>x.length>=11).slice(-1)[0]||'',vendorName:(f.parties||[]).filter(p=>p&&p!=='—').slice(-1)[0]||'',
-      notice:f.noticeDays||0,noticeFrom:'',autoRenew:f.autoRenew,index:f.readjIndex||'',pct:f.readjPct||0,renew:f.renewal||{},
-      set(p){ if('notice' in p) f.noticeDays=p.notice||undefined; if('autoRenew' in p) f.autoRenew=p.autoRenew; if('index' in p) f.readjIndex=p.index||undefined; if('pct' in p) f.readjPct=p.pct||undefined; if('renew' in p) f.renewal=p.renew; saveData(); }};
+      notice:f.noticeDays||0,noticeFrom:'',autoRenew:f.autoRenew,index:f.readjIndex||'',indexUnread:f.readjIndex===undefined&&!f.aiAt,indexAi:!!f.readjAi,pct:f.readjPct||0,renew:f.renewal||{},
+      set(p){ if('notice' in p) f.noticeDays=p.notice||undefined; if('autoRenew' in p) f.autoRenew=p.autoRenew; if('index' in p){ f.readjIndex=p.index||''; delete f.readjAi; } if('pct' in p) f.readjPct=p.pct||undefined; if('renew' in p) f.renewal=p.renew; saveData(); }};
   }
   const cur=shAll().find(x=>x.sh.id===ref.sheet); if(!cur) return null;
   const {sh,fid}=cur, row=sh.rows[ref.row]; if(!row) return null;
@@ -200,10 +200,11 @@ function gestaoHtml(ref){
     <div class="gs-card">
       <div class="gs-h"><strong>Reajuste anual</strong>${r&&r.at&&!r.afterEnd?`<span class="gs-badge ${r.d<=30?'soon':'ok'}">Próximo em ${fmtDate(r.at)}</span>`:''}</div>
       <div class="gs-row">
-        <label>Índice <select ${dis} onchange="gSave({index:this.value})"><option value="">Sem reajuste</option>${READJ_INDEX.map(x=>`<option ${g.index===x?'selected':''}>${x}</option>`).join('')}</select></label>
+        <label>Índice <select ${dis} onchange="gSave({index:this.value})">${g.indexUnread?'<option value="" selected disabled>Ainda não lido</option>':''}<option value="">${ref.file?'Sem reajuste':'Não informado'}</option>${g.index&&!READJ_INDEX.includes(g.index)?`<option selected>${esc(g.index)}</option>`:''}${READJ_INDEX.map(x=>`<option ${g.index===x?'selected':''}>${x}</option>`).join('')}</select></label>
         ${g.index==='Percentual'?`<label><input type="number" min="0" step="0.01" value="${g.pct||''}" ${dis} onchange="gSave({pct:Math.max(0,Number(this.value)||0)})"> % ao ano</label>`:''}
       </div>
-      ${r?(r.afterEnd?`<p class="gs-note">O próximo aniversário (${fmtDate(r.at)}) é depois do término do contrato.</p>`
+      ${g.indexUnread?'<p class="gs-note">A leitura da IA preenche este campo. Enquanto ela estiver desligada, dá para escolher aqui.</p>':g.indexAi?'<p class="gs-note">Preenchido pela leitura da IA.</p>':''}
+      ${g.index&&!READJ_INDEX.includes(g.index)?`<p class="gs-note">O Autec não calcula a estimativa deste índice.</p>`:r?(r.afterEnd?`<p class="gs-note">O próximo aniversário (${fmtDate(r.at)}) é depois do término do contrato.</p>`
         :!r.at?`<p class="gs-note">Informe a data de início para calcular o aniversário.</p>`
         :r.rate===null?`<p class="gs-note">${g.index==='Percentual'?'Informe o percentual.':'Buscando o índice no Banco Central… se não carregar, escolha "Percentual" e informe o valor.'}</p>`
         :`<div class="gs-calc"><span>${g.index==='Percentual'?'Percentual':`${g.index} em 12 meses${r.ref?` (até ${r.ref.slice(3)})`:''}`}: <strong>${r.rate.toLocaleString('pt-BR',{maximumFractionDigits:2})}%</strong></span>${r.to?`<span>${brl(r.from)} → <strong>${brl(r.to)}</strong>/mês <em>+${brl(r.to-r.from)}</em></span>`:''}</div>
