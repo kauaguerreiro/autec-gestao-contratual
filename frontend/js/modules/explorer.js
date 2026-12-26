@@ -563,7 +563,7 @@ function openEditModal(id){
     </div>
     <div style="margin-bottom:16px">
       <div class="modal-label">Responsável</div>
-      <input class="modal-input" id="ed_responsible" placeholder="Escolha um nome ou digite" ${PEOPLE_ATTR} value="${esc(f.responsible&&f.responsible!=='—'?f.responsible:'')}" style="margin-bottom:0">
+      <input class="modal-input" id="ed_responsible" placeholder="Clique para escolher ou digite para buscar" ${PEOPLE_ATTR} value="${esc(f.responsible&&f.responsible!=='—'?f.responsible:'')}" style="margin-bottom:0">
     </div>
     <div class="modal-err" id="ed_err">
     </div>
@@ -590,7 +590,7 @@ function parseDateInput(s){
   return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 }
 
-function doEdit(id){
+async function doEdit(id){
   const f=findFile(id); if(!f) return;
   const err=m=>{const e=document.getElementById('ed_err'); if(e){e.textContent=m; e.style.display='block';}};
   const start=parseDateInput(document.getElementById('ed_start')?.value);
@@ -598,6 +598,9 @@ function doEdit(id){
   if(start===null) return err('Data de início inválida. Use DD/MM/AAAA.');
   if(end===null) return err('Data de término inválida. Use DD/MM/AAAA.');
   if(start!=='—'&&end!=='—'&&end<start) return err('A data de término é anterior à data de início.');
+  const inR=document.getElementById('ed_responsible'), prevR=f.responsible&&f.responsible!=='—'?f.responsible:'', resp=inR?await peopleCheck(inR,prevR):prevR;
+  if(resp===null) return err('O responsável precisa ser alguém da empresa. Escolha na lista.');
+  if(!document.getElementById('ed_name')) return; // a janela foi fechada enquanto conferia
   f.name=document.getElementById('ed_name')?.value.trim()||f.name;
   f.contractType=document.getElementById('ed_type')?.value||f.contractType;
   const sv=document.getElementById('ed_status')?.value||'auto';
@@ -605,7 +608,7 @@ function doEdit(id){
   f.value=document.getElementById('ed_value')?.value.trim()||f.value;
   f.startDate=start; f.endDate=end;
   f.payment=normalizePayment(document.getElementById('ed_payment')?.value.trim()||f.payment);
-  f.responsible=document.getElementById('ed_responsible')?.value.trim()||f.responsible;
+  f.responsible=resp||'—';
   f.updatedAt=todayISO();
   // preenchido à mão: deixa de aparecer como "não lido" / "leitura falhou"
   const filled=f.endDate!=='—'||f.startDate!=='—'||parseVal(f.value)>0;
