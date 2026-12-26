@@ -317,6 +317,7 @@ function openFileDrawer(f){
           </div>
         </div>
         ${statusNote(f)}
+        ${typeof readjHtml==='function'&&(!f.contractType||f.contractType==='Principal')?`<div style="margin-top:12px">${readjHtml({file:f.id})}</div>`:''}
       </div>
 
       <div class="cd-section">

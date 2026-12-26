@@ -178,11 +178,29 @@ async function respSave(id,inp){
 
 // ── bloco "Gestão do contrato" (detalhe do contrato e ficha da planilha) ──
 let GREF=null;
+/** Cartão do reajuste. No contrato fica logo abaixo da Vigência; na linha da planilha, dentro da gestão. */
+function readjHtml(ref){
+  const g=gestaoRef(ref); if(!g) return '';
+  GREF=ref; const dis=g.can?'':'disabled', r=readjInfo(g.index,g.pct,g.start,g.value,g.end);
+  if(!IDX&&g.index&&READJ_INDEX.includes(g.index)&&g.index!=='Percentual') loadIndices().then(()=>gRefresh());
+  return `<div class="gs-card" id="gsReadj">
+      <div class="gs-h"><strong>Reajuste anual</strong>${r&&r.at&&!r.afterEnd?`<span class="gs-badge ${r.d<=30?'soon':'ok'}">Próximo em ${fmtDate(r.at)}</span>`:''}</div>
+      <div class="gs-row">
+        <label>Índice <select ${dis} onchange="gSave({index:this.value})">${g.indexUnread?'<option value="" selected disabled>Ainda não lido</option>':''}<option value="">${ref.file?'Sem reajuste':'Não informado'}</option>${g.index&&!READJ_INDEX.includes(g.index)?`<option selected>${esc(g.index)}</option>`:''}${READJ_INDEX.map(x=>`<option ${g.index===x?'selected':''}>${x}</option>`).join('')}</select></label>
+        ${g.index==='Percentual'?`<label><input type="number" min="0" step="0.01" value="${g.pct||''}" ${dis} onchange="gSave({pct:Math.max(0,Number(this.value)||0)})"> % ao ano</label>`:''}
+      </div>
+      ${g.indexUnread?'<p class="gs-note">A leitura da IA preenche este campo. Enquanto ela estiver desligada, dá para escolher aqui.</p>':g.indexAi?'<p class="gs-note">Preenchido pela leitura da IA.</p>':''}
+      ${g.index&&!READJ_INDEX.includes(g.index)?`<p class="gs-note">O Autec não calcula a estimativa deste índice.</p>`:r?(r.afterEnd?`<p class="gs-note">O próximo aniversário (${fmtDate(r.at)}) é depois do término do contrato.</p>`
+        :!r.at?`<p class="gs-note">Informe a data de início para calcular o aniversário.</p>`
+        :r.rate===null?`<p class="gs-note">${g.index==='Percentual'?'Informe o percentual.':'Buscando o índice no Banco Central… se não carregar, escolha "Percentual" e informe o valor.'}</p>`
+        :`<div class="gs-calc"><span>${g.index==='Percentual'?'Percentual':`${g.index} em 12 meses${r.ref?` (até ${r.ref.slice(3)})`:''}`}: <strong>${r.rate.toLocaleString('pt-BR',{maximumFractionDigits:2})}%</strong></span>${r.to?`<span>${brl(r.from)} → <strong>${brl(r.to)}</strong>/mês <em>+${brl(r.to-r.from)}</em></span>`:''}</div>
+          <p class="gs-note">Estimativa com o índice acumulado mais recente. O valor final depende do índice do mês do aniversário.</p>`):''}
+    </div>`;
+}
 function gestaoHtml(ref){
   const g=gestaoRef(ref); if(!g) return '';
   GREF=ref; const dis=g.can?'':'disabled';
-  if(!IDX&&g.index&&g.index!=='Percentual') loadIndices().then(()=>gRefresh());
-  const n=noticeInfo(g.end,g.notice), r=readjInfo(g.index,g.pct,g.start,g.value,g.end);
+  const n=noticeInfo(g.end,g.notice);
   const v=vendorOf(g.fid,g.cnpj), docs=(v?.docs||[]).slice().sort((a,b)=>String(a.valid||'9').localeCompare(String(b.valid||'9')));
   const me=getSession()?.name||'';
   return `<section class="gs" id="gsBox">
@@ -197,19 +215,7 @@ function gestaoHtml(ref){
       <p class="gs-note">${g.noticeFrom?'Prazo lido da planilha. ':''}${!g.end?'Sem data de término: o aviso vale para quando houver término.':g.autoRenew||n?'Se ninguém avisar até a data, o contrato pode continuar valendo por mais um período.':'Muitos contratos exigem aviso antes do término para não renovar. Confira a cláusula de vigência.'}</p>
     </div>
 
-    <div class="gs-card">
-      <div class="gs-h"><strong>Reajuste anual</strong>${r&&r.at&&!r.afterEnd?`<span class="gs-badge ${r.d<=30?'soon':'ok'}">Próximo em ${fmtDate(r.at)}</span>`:''}</div>
-      <div class="gs-row">
-        <label>Índice <select ${dis} onchange="gSave({index:this.value})">${g.indexUnread?'<option value="" selected disabled>Ainda não lido</option>':''}<option value="">${ref.file?'Sem reajuste':'Não informado'}</option>${g.index&&!READJ_INDEX.includes(g.index)?`<option selected>${esc(g.index)}</option>`:''}${READJ_INDEX.map(x=>`<option ${g.index===x?'selected':''}>${x}</option>`).join('')}</select></label>
-        ${g.index==='Percentual'?`<label><input type="number" min="0" step="0.01" value="${g.pct||''}" ${dis} onchange="gSave({pct:Math.max(0,Number(this.value)||0)})"> % ao ano</label>`:''}
-      </div>
-      ${g.indexUnread?'<p class="gs-note">A leitura da IA preenche este campo. Enquanto ela estiver desligada, dá para escolher aqui.</p>':g.indexAi?'<p class="gs-note">Preenchido pela leitura da IA.</p>':''}
-      ${g.index&&!READJ_INDEX.includes(g.index)?`<p class="gs-note">O Autec não calcula a estimativa deste índice.</p>`:r?(r.afterEnd?`<p class="gs-note">O próximo aniversário (${fmtDate(r.at)}) é depois do término do contrato.</p>`
-        :!r.at?`<p class="gs-note">Informe a data de início para calcular o aniversário.</p>`
-        :r.rate===null?`<p class="gs-note">${g.index==='Percentual'?'Informe o percentual.':'Buscando o índice no Banco Central… se não carregar, escolha "Percentual" e informe o valor.'}</p>`
-        :`<div class="gs-calc"><span>${g.index==='Percentual'?'Percentual':`${g.index} em 12 meses${r.ref?` (até ${r.ref.slice(3)})`:''}`}: <strong>${r.rate.toLocaleString('pt-BR',{maximumFractionDigits:2})}%</strong></span>${r.to?`<span>${brl(r.from)} → <strong>${brl(r.to)}</strong>/mês <em>+${brl(r.to-r.from)}</em></span>`:''}</div>
-          <p class="gs-note">Estimativa com o índice acumulado mais recente. O valor final depende do índice do mês do aniversário.</p>`):''}
-    </div>
+    ${ref.file?'':readjHtml(ref)}
 
     <div class="gs-card">
       <div class="gs-h"><strong>Renovação</strong>${g.renew.status?`<span class="gs-badge info">${RENEW[g.renew.status]}${g.renew.owner?` · ${esc(g.renew.owner)}`:''}</span>`:''}</div>
@@ -234,7 +240,8 @@ function gestaoHtml(ref){
 function gRefresh(){
   const box=document.getElementById('gsBox'); if(!box||!GREF) return;
   const sc=box.closest('.shd-body,#drawerBody,.drawer-body'); const y=sc?sc.scrollTop:0;
-  box.outerHTML=gestaoHtml(GREF); if(sc) sc.scrollTop=y;
+  box.outerHTML=gestaoHtml(GREF); if(GREF.file){ const rj=document.getElementById('gsReadj'); if(rj) rj.outerHTML=readjHtml(GREF); }
+  if(sc) sc.scrollTop=y;
 }
 function gSave(p){ const g=gestaoRef(GREF); if(!g||!g.can) return; g.set(p); gRefresh(); gAfter(); }
 function gSaveRenew(p){ const g=gestaoRef(GREF); if(!g||!g.can) return; const r={...g.renew,...p,at:new Date().toISOString()}; if(!r.status&&!r.owner&&!r.note) g.set({renew:{}}); else g.set({renew:r}); gRefresh(); gAfter(); }
