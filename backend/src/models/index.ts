@@ -66,6 +66,8 @@ export interface SheetData {
   sheetName?: string;
   importedAt?: string;
   updatedAt?: string;
+  /** contrato a pagar ('out') ou a receber ('in'), por linha */
+  flows?: Record<string, 'in' | 'out'>;
 }
 
 export interface FolderNode {

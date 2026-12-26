@@ -21,6 +21,7 @@ Os arquivos são scripts clássicos carregados em ordem pelo `index.html`. Funç
 | `modules/views.js` | Telas **Vencimentos**, **Relatórios** (painel analítico) e **Busca** |
 | `modules/explorer.js` | Explorador de pastas estilo OneDrive, mover/renomear/excluir |
 | `modules/auth.js` | Login, cadastro, sessão, abertura animada e boas-vindas |
+| `modules/financeiro.js` | Tela Financeiro: entradas e saídas dos contratos por mês e ano, marcação Pagar/Receber (contrato, linha da planilha ou espaço inteiro) e exportação |
 | `modules/admin.js` | Conta do usuário (troca de senha) e administração: usuários e auditoria |
 | `modules/palette.js` | Busca rápida (Ctrl+K): telas, ações, pastas e contratos |
 | `modules/main.js` | Inicialização: `API.detect().then(init)` |

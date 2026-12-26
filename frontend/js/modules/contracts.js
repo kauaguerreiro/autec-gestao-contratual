@@ -334,6 +334,7 @@ function openFileDrawer(f){
           <div class="cd-field-label">Forma de pagamento</div>
           <input class="cd-field-value editable" id="dr_payment" value="${esc(f.payment||'—')}" style="width:100%">
         </div>
+        ${typeof finFieldHtml==='function'?finFieldHtml(f):''}
       </div>
 
       <div class="cd-section">

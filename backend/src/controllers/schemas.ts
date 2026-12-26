@@ -59,6 +59,8 @@ const sheetSchema = z.object({
   /** Por linha (chave da linha): acompanhamento da renovação, aviso prévio e reajuste informados no Autec. */
   renew: z.record(z.string(), z.object({ status: z.string().max(20).optional(), owner: z.string().max(120).optional(), note: z.string().max(500).optional(), at: z.string().max(40).optional(),
     notice: z.number().int().min(0).max(3650).optional(), index: z.string().max(20).optional(), pct: z.number().min(0).max(1000).optional() })).optional(),
+  /** Por linha: contrato a pagar ('out') ou a receber ('in'), quando difere da regra do espaço. */
+  flows: z.record(z.string(), z.enum(['in', 'out'])).optional(),
   /** O que mudou na última atualização da planilha. */
   lastChange: z.object({
     at: z.string().max(40),

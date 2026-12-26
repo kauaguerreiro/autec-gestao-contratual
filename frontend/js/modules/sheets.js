@@ -15,6 +15,7 @@ const SH_FIELDS=[
   {k:'objeto',lbl:'Objeto',res:[/^objeto/,/detalhamento|descricao|\bdescri/,/\bservico\b|\btitulo\b/,/^contrato$/]},
   {k:'status',lbl:'Status na planilha',res:[/^(status|situacao) do contrato$/,/^(status|situacao)$/]},
   {k:'aviso',lbl:'Aviso prévio',res:[/aviso previo|antecedencia|denuncia/]},
+  {k:'lado',lbl:'Pagar ou receber',res:[/pagar.*receber|receber.*pagar/,/(entrada|receita).*(saida|despesa)|(saida|despesa).*(entrada|receita)/]},
   {k:'indice',lbl:'Índice de reajuste',res:[/^indice|indice de reajuste|^reajuste$|indexador/]},
 ];
 // ordem em que os campos aparecem na tela

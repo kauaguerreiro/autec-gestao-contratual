@@ -20,7 +20,7 @@ function pagDueDate(y,m,rule,startDay){
   return `${y}-${pad2(m)}-${pad2(Math.min(day,lastDay(y,m)))}`;
 }
 /** Parcelas previstas do contrato (principal + aditivos ligados), uma por mês. */
-function pagSchedule(root){
+function pagSchedule(root,hzIso){ // hzIso: até onde projetar contrato sem término (padrão: 12 meses)
   const docs=chainOf(root);
   const okD=d=>d&&d!=='—'&&/^\d{4}-\d{2}-\d{2}$/.test(d);
   const start=okD(root.startDate)?root.startDate:null; if(!start) return {err:'Informe a data de início do contrato para montar as parcelas.'};
@@ -31,11 +31,11 @@ function pagSchedule(root){
   const dist=docs.find(d=>d.contractType==='Distrato');
   let end=effEnd(root); end=okD(end)?end:null;
   if(dist&&okD(dist.startDate)&&(!end||dist.startDate<end)) end=dist.startDate;
-  const horizon=new Date(); horizon.setMonth(horizon.getMonth()+12); const hz=horizon.toISOString().slice(0,10);
+  const horizon=new Date(); horizon.setMonth(horizon.getMonth()+12); const hz=hzIso||horizon.toISOString().slice(0,10), maxN=hzIso?1200:PAG_MAX;
   const until=end||hz; // prazo indeterminado: mostra até 12 meses à frente
   const rule=docs.slice().reverse().find(d=>d.payDay&&d.payDay!=='—')?.payDay||'';
   const out=[]; let [y,m]=start.split('-').map(Number); const sd=+start.slice(8,10);
-  while(out.length<PAG_MAX){
+  while(out.length<maxN){
     const due=pagDueDate(y,m,rule,sd);
     if(due>until) break;
     if(due>=start){ const st=steps.filter(s=>s.from<=due).pop()||steps[0]; out.push({key:`${y}-${pad2(m)}`,due,v:st.v,aditivo:st.doc.contractType==='Aditivo'?st.doc:null}); }
@@ -50,7 +50,8 @@ let PAG_OPEN=null, PAG_ALL=false;
 function pagHtml(f){
   if(f.contractType!=='Principal') return '';
   const s=pagSchedule(f), can=canEditFile(f.id), rec=f.payments||{};
-  if(s.err) return `<div class="cd-section" id="pagBox"><div class="cd-section-title">Pagamentos</div><p class="pg-empty">${s.err}</p></div>`;
+  const rec_=typeof finFileSide==='function'&&finFileSide(f)==='in', lbl=k=>k==='pago'&&rec_?'Recebido':PAG_LBL[k]; // contrato a receber
+  if(s.err) return `<div class="cd-section" id="pagBox"><div class="cd-section-title">${rec_?'Recebimentos':'Pagamentos'}</div><p class="pg-empty">${s.err}</p></div>`;
   const from=pagFrom(f);
   const L=s.list.map(p=>({...p,r:rec[p.key],st:pagStatus(p,rec[p.key],from)}));
   const today=new Date().toISOString().slice(0,10);
@@ -67,19 +68,19 @@ function pagHtml(f){
     return `<div class="pg-row ${p.st}">
       <span class="pg-mes">${fmtDate(p.due)}</span>
       <span class="pg-val">${brl(p.r?.paid&&p.r.amount!=null?p.r.amount:p.v)}${p.r?.paid&&p.r.amount!=null&&Math.abs(p.r.amount-p.v)>0.009?`<small title="Previsto ${brl(p.v)}">previsto ${brl(p.v)}</small>`:''}${p.aditivo&&!p.r?.paid?`<small>valor do aditivo</small>`:''}</span>
-      <span class="pg-st"><span class="pg-badge ${p.st}">${PAG_LBL[p.st]}${p.st==='atrasado'?` ${-daysUntil(p.due)}d`:''}</span>${p.r?.paid?`<small>${p.r.at?`em ${fmtDate(p.r.at)}`:''}${p.r.nf?` · NF ${esc(p.r.nf)}`:''}</small>`:''}</span>
-      ${can?(p.r?.paid?`<button class="pg-act" onclick="pagUndo('${f.id}','${p.key}')" title="Desfazer">Desfazer</button>`:`<button class="pg-act pri" onclick="pagOpen('${p.key}')">Marcar pago</button>`):''}
+      <span class="pg-st"><span class="pg-badge ${p.st}">${lbl(p.st)}${p.st==='atrasado'?` ${-daysUntil(p.due)}d`:''}</span>${p.r?.paid?`<small>${p.r.at?`em ${fmtDate(p.r.at)}`:''}${p.r.nf?` · NF ${esc(p.r.nf)}`:''}</small>`:''}</span>
+      ${can?(p.r?.paid?`<button class="pg-act" onclick="pagUndo('${f.id}','${p.key}')" title="Desfazer">Desfazer</button>`:`<button class="pg-act pri" onclick="pagOpen('${p.key}')">${rec_?'Marcar recebido':'Marcar pago'}</button>`):''}
       ${open?`<div class="pg-form">
-        <label>Pago em <input type="date" id="pgAt" value="${today<p.due?today:p.due}"></label>
+        <label>${rec_?'Recebido em':'Pago em'} <input type="date" id="pgAt" value="${today<p.due?today:p.due}"></label>
         <label>Valor <input id="pgAmt" inputmode="decimal" value="${p.v.toLocaleString('pt-BR',{minimumFractionDigits:2})}"></label>
         <label>Nota fiscal <input id="pgNf" maxlength="40" placeholder="Nº (opcional)"></label>
         <button class="gs-btn" onclick="pagSave('${f.id}','${p.key}')">Salvar</button><button class="pg-act" onclick="pagOpen(null)">Cancelar</button></div>`:''}
     </div>`;
   };
   return `<div class="cd-section" id="pagBox">
-    <div class="cd-section-title">Pagamentos</div>
+    <div class="cd-section-title">${rec_?'Recebimentos':'Pagamentos'}</div>
     <div class="pg-sum">
-      <div><span>Pago</span><b>${brl(totalPago)}</b><small>${pago.length} de ${devido.length} parcela${devido.length===1?'':'s'} até hoje</small></div>
+      <div><span>${rec_?'Recebido':'Pago'}</span><b>${brl(totalPago)}</b><small>${pago.length} de ${devido.length} parcela${devido.length===1?'':'s'} até hoje</small></div>
       <div class="${atras.length?'bad':''}"><span>Em atraso</span><b>${atras.length?brl(atras.reduce((t,p)=>t+p.v,0)):'Nada'}</b><small>${atras.length?`${atras.length} parcela${atras.length===1?'':'s'}`:'tudo em dia'}</small></div>
       <div><span>Próxima</span><b>${prox?brl(prox.v):'—'}</b><small>${prox?fmtDate(prox.due):s.indet?'':'contrato no fim'}</small></div>
     </div>
@@ -124,7 +125,8 @@ function pagActions(days=7){
     if(!due.length) return;
     // uma linha por contrato: a parcela mais antiga em aberto dá a data
     const late=due.filter(p=>p.d<0), first=due[0], tot=due.reduce((t,p)=>t+p.v,0);
-    out.push({kind:'pag',date:first.due,d:first.d,title:late.length>1?`${late.length} pagamentos em atraso (${brl(late.reduce((t,p)=>t+p.v,0))}): ${r.f.name}`:`Pagamento de ${brl(first.v)}: ${r.f.name}`,
+    const inn=typeof finFileSide==='function'&&finFileSide(r.f)==='in';
+    out.push({kind:'pag',date:first.due,d:first.d,title:late.length>1?`${late.length} ${inn?'recebimentos':'pagamentos'} em atraso (${brl(late.reduce((t,p)=>t+p.v,0))}): ${r.f.name}`:`${inn?'Recebimento':'Pagamento'} de ${brl(first.v)}: ${r.f.name}`,
       sub:`${r.unit.name} · ${due.length>1?`${due.length} parcelas em aberto, ${brl(tot)}`:`parcela de ${fmtDate(first.due)}`}`,go:`selectFile('${r.f.id}')`});
   });
   return out;
