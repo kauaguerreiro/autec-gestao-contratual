@@ -180,7 +180,8 @@
     }
     async getFile(id) {
       try {
-        const r = await this._fetch('/storage/v1/object/authenticated/' + BUCKET + '/' + encodeURIComponent(id), { headers: { authorization: 'Bearer ' + (await this._token()) } });
+        // cacheNonce: sem ele, a rede do Supabase pode devolver por um tempo a cópia de um arquivo já apagado
+        const r = await this._fetch('/storage/v1/object/authenticated/' + BUCKET + '/' + encodeURIComponent(id) + '?cacheNonce=' + Date.now(), { headers: { authorization: 'Bearer ' + (await this._token()) } });
         if (!r.ok) return undefined;
         this.op('file.view', { doc: id }).catch(() => {});
         return await r.blob();
