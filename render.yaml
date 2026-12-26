@@ -22,7 +22,7 @@ services:
       - key: ALLOWED_EMAIL_DOMAINS
         value: renapsi.org.br
       - key: REQUIRE_APPROVAL
-        value: "true"
+        value: "false"
       - key: ALLOW_SIGNUP
         value: "true"
       - key: ORG_NAME

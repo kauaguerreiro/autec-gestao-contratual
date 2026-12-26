@@ -76,7 +76,21 @@
     async register(name, email, password) { return this._auth(await this.request('POST', '/auth/register', { body: { name, email, password, acceptTerms: true } })); }
     async oauthLogin(provider, idToken) { return this._auth(await this.request('POST', '/auth/oauth', { body: { provider, idToken } })); }
     async me() { const u = (await this.request('GET', '/auth/me')).user; this.authed = true; return u; }
-    logout() { this.authed = false; this.revs = {}; this.snap = {}; return this.request('POST', '/auth/logout').catch(() => {}); }
+    /** Sai da conta. O que ainda não tinha sido salvo é enviado antes de encerrar a sessão. */
+    async logout() {
+      const last = this.authed && this._getSpaces ? this._getSpaces().map((s) => ({ id: s.id, data: JSON.parse(JSON.stringify(s.data)) })) : null;
+      this.authed = false;
+      clearTimeout(this._saveTimer);
+      // a tela é limpa logo em seguida: daqui em diante só vale esta cópia (senão um espaço vazio seria salvo)
+      this._getSpaces = last ? () => last : null;
+      if (last) { await this.flush(); while (this._saving) await this._saving; }
+      if (this.authed) return; // já entrou de novo
+      this._getSpaces = null; this.revs = {}; this.snap = {};
+      await this._endSession();
+    }
+    _endSession() { return this.request('POST', '/auth/logout').catch(() => {}); }
+    /** Tudo o que está na tela já foi salvo? */
+    isSaved() { return ((this._getSpaces && this._getSpaces()) || []).every((s) => this.snap[s.id] === JSON.stringify(s.data)); }
     logoutAll() { return this.request('POST', '/auth/logout-all'); }
     acceptTerms() { return this.request('POST', '/auth/terms'); }
     onUnauthorized() {
@@ -102,6 +116,8 @@
       this._saveTimer = setTimeout(() => this.flush(), 450);
     }
 
+    _saveSpace(id, data) { return this.request('PUT', '/spaces/' + id, { body: { rev: this.revs[id] ?? 0, ...data } }); }
+
     async flush() {
       clearTimeout(this._saveTimer);
       if (this._saving) { this._pending = true; return this._saving; }
@@ -112,9 +128,10 @@
         for (const s of changed) {
           const json = JSON.stringify(s.data);
           try {
-            const r = await this.request('PUT', '/spaces/' + s.id, { body: { rev: this.revs[s.id] ?? 0, ...s.data } });
+            const r = await this._saveSpace(s.id, s.data);
             this.revs[s.id] = r.rev; this.snap[s.id] = json;
           } catch (e) {
+            if (!this.authed) return; // saindo da conta
             if (e.status === 409 || e.status === 404 || e.status === 403) {
               showToast(e.status === 409 ? 'Outra pessoa alterou esta pasta. Carregamos a versão mais recente.' : e.message, 'var(--amber)');
               window.applyWorkspace && window.applyWorkspace(await this.loadSpaces());
@@ -158,8 +175,16 @@
     async extract(docId, text) { return (await this.request('POST', '/documents/' + encodeURIComponent(docId) + '/extract', { body: text ? { text } : {} })).text; }
     async shortObject(text) { return (await this.request('POST', '/ai/object', { body: { text } })).text; }
     aiTest() { return this.request('POST', '/ai/test'); }
+
+    // avisos de vencimento
+    notifications() { return this.request('GET', '/notifications'); }
+    saveNotifications(p) { return this.request('PUT', '/notifications', { body: p }); }
+    testNotifications() { return this.request('POST', '/notifications/test'); }
+    rotateCalendar() { return this.request('POST', '/notifications/calendar'); }
+    disableCalendar() { return this.request('DELETE', '/notifications/calendar'); }
   }
 
   window.ApiError = ApiError;
+  window.AutecApi = AutecApi; // supabase.js estende esta classe
   window.API = new AutecApi();
 })();

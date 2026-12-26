@@ -5,9 +5,11 @@ const AI_DEFAULT_MODEL='claude-sonnet-4-6';
 function getAICfg(){try{return JSON.parse(LS.getItem(AI_KEY)||'{}');}catch(e){return {};}}
 function setAICfg(c){try{LS.setItem(AI_KEY,JSON.stringify(c));}catch(e){}}
 /** A leitura por IA está pronta para uso? (servidor com chave, ou chave salva neste navegador) */
-function aiAvailable(){ return API.online?!!API.ai:!!getAICfg().key; }
+/** A chave da IA fica no servidor do Autec? (no Supabase e no modo local, fica neste navegador) */
+function aiOnServer(){ return API.online&&!API.cloud; }
+function aiAvailable(){ return aiOnServer()?!!API.ai:!!getAICfg().key; }
 function noKeyError(){
-  const e=new Error(API.online?'A leitura por IA não está configurada no servidor':'A leitura por IA não está configurada. Informe a chave da API da Anthropic.');
+  const e=new Error(aiOnServer()?'A leitura por IA não está configurada no servidor':'A leitura por IA não está configurada. Informe a chave da API da Anthropic.');
   e.code='nokey'; return e;
 }
 
@@ -25,6 +27,10 @@ Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois e sem blo
  "data_termino": "AAAA-MM-DD" | null (calcule a partir do prazo em meses se necessário; null se indeterminado),
  "prazo_indeterminado": boolean,
  "forma_pagamento": string | null (APENAS os meios de pagamento, no padrão: "TED" (inclui transferência, DOC e depósito em conta), "PIX CNPJ", "PIX CPF", "PIX E-MAIL", "PIX TELEFONE", "PIX CHAVE ALEATÓRIA" (informe o tipo da chave PIX citada no contrato; se o tipo não for informado, use só "PIX") e "BOLETO". Outros meios em maiúsculas: "CARTÃO", "DÉBITO AUTOMÁTICO", "CHEQUE". Mais de um meio: junte com " e ", ex.: "TED e BOLETO". Sem prazos, bancos, números de conta ou condições),
+ "aviso_previo_dias": number | null (dias de antecedência exigidos para avisar que não vai renovar ou para rescindir, ex.: 30, 60, 90; null se o contrato não fala),
+ "renovacao_automatica": boolean | null (true se o contrato se renova sozinho sem manifestação das partes),
+ "indice_reajuste": string | null (índice de reajuste anual: "IPCA", "IGP-M", "INPC", "IGP-DI", "IPC-FIPE"; "PERCENTUAL" se for percentual fixo; null se não houver),
+ "reajuste_percentual": number | null (só quando o reajuste é percentual fixo, ex.: 5 para 5%),
  "partes": [ { "nome": string, "documento": string | null (CNPJ ou CPF formatado), "papel": "Contratante" | "Contratada" | "Interveniente" | string } ],
  "contrato_referenciado": string | null (para aditivos/distratos: identificação do contrato original),
  "observacoes": string | null,
@@ -32,9 +38,10 @@ Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois e sem blo
 }
 Regras: ignore páginas de log/registro de assinaturas eletrônicas (Clicksign, DocuSign, D4Sign etc.), testemunhas e representantes legais que assinam em nome das partes — liste apenas as pessoas físicas ou jurídicas contratantes. Não invente dados: use null quando a informação não estiver no documento.`;
 
-async function callClaude(content,maxTokens=1000,system=AI_SYSTEM){
+// 4000: a ficha completa (várias partes, observações) passa de 1000 e chegava cortada
+async function callClaude(content,maxTokens=4000,system=AI_SYSTEM){
   // modo servidor: o back-end guarda a chave da Anthropic e as instruções
-  if(API.online){
+  if(aiOnServer()){
     if(system===OBJ_SYSTEM) return serverAI(()=>API.shortObject(content[0].text));
     return serverAI(()=>API.aiTest().then(()=>'{"ok":true}'));
   }
@@ -54,6 +61,7 @@ async function callClaude(content,maxTokens=1000,system=AI_SYSTEM){
     err.code=(res.status===401||res.status===403)?'auth':'http'; err.status=res.status; throw err;
   }
   const data=await res.json();
+  if(data.stop_reason==='max_tokens'&&maxTokens>=1000) throw Object.assign(new Error('A resposta da IA ficou longa demais e veio cortada. Tente ler de novo.'),{code:'parse'});
   return (data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
 }
 
@@ -196,7 +204,8 @@ function parseAIJson(txt){
   const clean=txt.replace(/```json|```/g,'').trim();
   const a=clean.indexOf('{'), b=clean.lastIndexOf('}');
   if(a<0||b<0) throw Object.assign(new Error('A IA não retornou dados válidos'),{code:'parse'});
-  return JSON.parse(clean.slice(a,b+1));
+  try{ return JSON.parse(clean.slice(a,b+1)); }
+  catch(e){ throw Object.assign(new Error('A IA não retornou dados válidos. Tente ler de novo.'),{code:'parse'}); }
 }
 const isoOk=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(new Date(d));
 function fmtCurrency(n,moeda){
@@ -255,8 +264,9 @@ function guessTypeFromName(name){
 function relinkAll(){
   let changed=false;
   allFilesList().forEach(f=>{
-    if(f.parentId){const p=findFile(f.parentId); if(!p||!sameParties(f,p)){delete f.parentId; changed=true;}}
-    if(!f.parentId&&f.contractType!=='Principal'){const p=findParentContract(f); if(p){f.parentId=p.id; changed=true;}}
+    // ligação feita à mão (linkManual) vale mesmo sem o mesmo CNPJ; noAutoLink = a pessoa desligou, não religar sozinho
+    if(f.parentId){const p=findFile(f.parentId); if(!p||p.id===f.id||(!f.linkManual&&!sameParties(f,p))){delete f.parentId; delete f.linkManual; changed=true;}}
+    if(!f.parentId&&f.contractType!=='Principal'&&!f.noAutoLink){const p=findParentContract(f); if(p){f.parentId=p.id; changed=true;}}
   });
   if(changed) saveData();
 }
@@ -269,6 +279,10 @@ function applyAIResult(f,r){
   f.payment=normalizePayment(r.forma_pagamento);
   f.startDate=isoOk(r.data_inicio)?r.data_inicio:'—';
   f.endDate=isoOk(r.data_termino)?r.data_termino:'—';
+  if(Number(r.aviso_previo_dias)>0) f.noticeDays=Math.round(Number(r.aviso_previo_dias));
+  if(typeof r.renovacao_automatica==='boolean') f.autoRenew=r.renovacao_automatica;
+  if(r.indice_reajuste){ const ix=String(r.indice_reajuste).toUpperCase().replace(/\s+/g,'').replace('IGPM','IGP-M').replace('IPCFIPE','IPC-FIPE').replace('IGPDI','IGP-DI'); f.readjIndex=ix==='PERCENTUAL'?'Percentual':ix; }
+  if(Number(r.reajuste_percentual)>0) f.readjPct=Number(r.reajuste_percentual);
   const partes=Array.isArray(r.partes)?r.partes.filter(p=>p&&p.nome):[];
   if(partes.length){
     f.parties=partes.map(p=>p.nome); f.cnpj=partes.map(p=>p.documento||'—'); f.partyRoles=partes.map(p=>p.papel||'Parte');
@@ -276,8 +290,7 @@ function applyAIResult(f,r){
   f.objectFull=r.objeto||''; f.object=shortObject(r.objeto); f.objRefined=wordCount(f.object)<=8; f.aiTitle=r.titulo||''; f.aiNotes=r.observacoes||''; f.aiRef=r.contrato_referenciado||'';
   f.confidence=Math.max(0,Math.min(1,Number(r.confianca)||0.8));
   f.statusMode='auto';
-  delete f.parentId;
-  if(f.contractType!=='Principal'){const p=findParentContract(f); if(p) f.parentId=p.id;}
+  if(!f.linkManual){ delete f.parentId; if(f.contractType!=='Principal'&&!f.noAutoLink){const p=findParentContract(f); if(p) f.parentId=p.id;} }
   f.processing='done'; f.aiError=''; f.aiAt=todayISO(); f.updatedAt=todayISO();
 }
 
@@ -296,7 +309,7 @@ async function runAIQueue(){
     const id=aiQueue.shift(); const f=findFile(id); if(!f) continue;
     try{
       let out;
-      if(API.online){
+      if(aiOnServer()){
         if(!API.ai) throw noKeyError();
         const isPdf=(f.type||'pdf').toLowerCase()==='pdf';
         const text=isPdf?null:await docText(f,await blobDB.get(id));
@@ -351,7 +364,7 @@ function confirmReprocess(id){
 
 // ── configurações ──
 function openAISettings(reason){
-  if(API.online) return openServerAIInfo(reason);
+  if(aiOnServer()) return openServerAIInfo(reason);
   const c=getAICfg();
   makeModal(`<div class="modal" style="width:min(500px,94vw)">
     <div class="modal-title">Leitura por IA</div>
@@ -360,7 +373,7 @@ function openAISettings(reason){
     <input class="modal-input" id="ai_key" type="password" autocomplete="off" placeholder="sk-ant-..." value="${esc(c.key||'')}">
     <div class="modal-label">Modelo</div>
     <input class="modal-input" id="ai_model" value="${esc(c.model||AI_DEFAULT_MODEL)}">
-    <div style="font-size:12px;color:var(--t3);line-height:1.55;margin:-6px 0 16px">A chave fica salva só neste navegador. Em produção, configure a chave no servidor.</div>
+    <div style="font-size:12px;color:var(--t3);line-height:1.55;margin:-6px 0 16px">A chave fica salva só neste navegador. ${API.cloud?'Cada pessoa que for usar a leitura informa a chave no próprio navegador.':'Em produção, configure a chave no servidor.'}</div>
     <div class="modal-err" id="ai_err"></div>
     <div id="ai_ok" style="display:none;font-size:12.5px;color:var(--green);margin:-6px 0 12px">Conexão funcionando.</div>
     <div class="modal-actions">

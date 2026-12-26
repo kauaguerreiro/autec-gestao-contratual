@@ -54,7 +54,12 @@ export function createApp(container: Container) {
   app.use('/api', notFound);
 
   if (fs.existsSync(env.frontendDir)) {
-    app.use(express.static(env.frontendDir, { extensions: ['html'] }));
+    // 'no-cache' = o navegador pode guardar, mas confere com o servidor (ETag) antes de usar,
+    // para que ninguém fique com a versão antiga do site depois de uma atualização
+    app.use(express.static(env.frontendDir, {
+      extensions: ['html'],
+      setHeaders: (res, file) => { if (/\.(html|js|css)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache'); },
+    }));
   }
   app.use(errorHandler);
   return app;

@@ -28,6 +28,13 @@ async function pbkdf2(pass,saltB64){
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);
   return b64(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:PBKDF2_ITER},key,256));
 }
+/** Identificador da conta local tirado do e-mail: recriar a conta com o mesmo e-mail traz os contratos de volta. */
+async function accountIdFor(email){
+  const e=String(email||'').trim().toLowerCase();
+  if(!cryptoOK()) return 'u_e'+hashPass(e);
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('autec:'+e));
+  return 'u_e'+[...new Uint8Array(h)].slice(0,10).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
 /** Grava a senha no registro do usuário (hash + sal). */
 async function setUserPassword(u,pass){
   if(!cryptoOK()){ u.hash=hashPass(pass); delete u.salt; delete u.algo; return; } // navegador sem Web Crypto (ex.: http fora do localhost)
@@ -55,6 +62,9 @@ function domainProblem(email){
   return d.includes((email.split('@')[1]||'').toLowerCase())?null:'Use seu e-mail corporativo ('+d.map(x=>'@'+x).join(', ')+')';
 }
 
+/** Na nuvem, quem cria conta sem convite abre uma empresa nova. */
+function needsCompany(){ return !!API.cloud&&!API.invite; }
+
 let authTab = 'login';
 
 function switchTab(tab){
@@ -72,6 +82,7 @@ function renderAuthForm(){
   document.getElementById('authCard')?.classList.remove('plain');
   if(authTab === 'login'){
     el.innerHTML = `
+      ${API.invite?`<div class="auth-notice" role="status"><span>Você foi convidado para a equipe de <strong>${esc(API.invite.company)}</strong>. ${authTab==='login'?'Entre com o e-mail convidado para aceitar.':'Crie sua senha para entrar.'}</span></div>`:''}
       <div class="auth-field">
         <div class="auth-label">
           <svg width="12" height="12" viewBox="0 0 14 14" fill="none"><rect x="1.5" y="5" width="11" height="8" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M4.5 5V3.5a2.5 2.5 0 015 0V5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
@@ -109,6 +120,7 @@ function renderAuthForm(){
     renderSocial();
   } else {
     el.innerHTML = `
+      ${API.invite?`<div class="auth-notice" role="status"><span>Você foi convidado para a equipe de <strong>${esc(API.invite.company)}</strong>. ${authTab==='login'?'Entre com o e-mail convidado para aceitar.':'Crie sua senha para entrar.'}</span></div>`:''}
       <div class="auth-field">
         <div class="auth-label">Nome completo</div>
         <div class="auth-input-wrap">
@@ -121,10 +133,18 @@ function renderAuthForm(){
         <div class="auth-label">E-mail corporativo</div>
         <div class="auth-input-wrap">
           <svg class="auth-input-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M2 6l6 4 6-4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-          <input class="auth-input has-icon" id="rg_email" type="email" placeholder="ana@empresa.com.br" oninput="validateRegister()">
+          <input class="auth-input has-icon" id="rg_email" type="email" placeholder="ana@empresa.com.br" oninput="validateRegister()" ${API.invite?`value="${esc(API.invite.email)}" readonly`:''}>
         </div>
         <div class="auth-error-msg" id="rg_email_err" style="display:none"></div>
       </div>
+      ${needsCompany()?`<div class="auth-field">
+        <div class="auth-label">Nome da empresa</div>
+        <div class="auth-input-wrap">
+          <svg class="auth-input-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 14V3.5A1.5 1.5 0 014.5 2h5A1.5 1.5 0 0111 3.5V14M11 7h1.5A1.5 1.5 0 0114 8.5V14M1.5 14h13M5.5 5.5h3M5.5 8.5h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          <input class="auth-input has-icon" id="rg_company" type="text" maxlength="120" placeholder="Nome da sua empresa" oninput="validateRegister()">
+        </div>
+        <div class="auth-hint" style="font-size:11.5px;color:var(--t3);margin-top:6px">Você será o administrador. Se sua empresa já usa o Autec, peça um convite.</div>
+      </div>`:''}
       <div class="auth-field">
         <div class="auth-label">Senha</div>
         <div class="auth-input-wrap">
@@ -222,7 +242,7 @@ function validateRegister(){
   const confirm=document.getElementById('rg_confirm')?.value||'';
   const terms=document.getElementById('rg_terms')?.checked;
   const btn=document.getElementById('rg_btn');
-  const filled = name.length>1 && /\S+@\S+\.\S+/.test(email) && !passProblem(pass) && pass===confirm;
+  const filled = name.length>1 && (!needsCompany()||(document.getElementById('rg_company')?.value||'').trim().length>1) && /\S+@\S+\.\S+/.test(email) && !passProblem(pass) && pass===confirm;
   const valid = filled && terms;
   if(btn) btn.disabled = !valid;
   const hint=document.getElementById('rg_terms_hint'); if(hint) hint.style.display=(filled&&!terms)?'block':'none';
@@ -231,7 +251,7 @@ function validateRegister(){
 // ── LOGIN ──
 /** Converte o usuário vindo do servidor para o formato de sessão da interface. */
 function sessionUser(u){
-  return {id:u.id,name:u.name,email:u.email,initials:u.initials,role:u.role==='admin'?'Administrador':'Usuário'};
+  return {id:u.id,name:u.name,email:u.email,initials:u.initials,company:u.company||'',role:u.role==='admin'?'Administrador':'Usuário'};
 }
 /** Depois do login no servidor: guarda a sessão e baixa o espaço de trabalho. */
 async function afterServerLogin(u,remember){
@@ -240,6 +260,7 @@ async function afterServerLogin(u,remember){
   const su=sessionUser(me);
   saveSession(su,remember);
   applyWorkspace(await API.loadSpaces());
+  if(API.cloud) setTimeout(nuvemOffer,3500);
   return su;
 }
 /** Contas que ainda não aceitaram a versão atual dos termos (ex.: login pelo Google) aceitam aqui. */
@@ -272,6 +293,7 @@ function doLogin(){
 
   fieldErr('li_email_err',''); setInputState('li_email','');
   fieldErr('li_pass_err',''); setInputState('li_pass','');
+  loginNotice('');
 
   if(!email||!/\S+@\S+\.\S+/.test(email)){
     fieldErr('li_email_err','E-mail inválido'); setInputState('li_email','error'); valid=false;
@@ -286,13 +308,12 @@ function doLogin(){
   if(btn){btn.disabled=true; btn.classList.add('loading'); btn.innerHTML='<span class="btn-spin"></span>Verificando credenciais';}
 
   const resetBtn=()=>{ if(btn){btn.disabled=false; btn.classList.remove('loading'); btn.textContent='Entrar na plataforma';} };
-  const fail=(msg)=>{
-    setInputState('li_email','error'); setInputState('li_pass','error');
-    fieldErr('li_pass_err',msg||'E-mail ou senha incorretos. Confira os dados e tente novamente.');
+  const fail=(msg,noAccount)=>{
     resetBtn();
-    const card=document.getElementById('authCard');
-    if(card){card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');}
-    document.getElementById('li_pass')?.select();
+    loginNotice(noAccount
+      ?`Não encontramos uma conta com este e-mail neste navegador. <button class="auth-link" onclick="registerWith()">Criar conta com este e-mail</button>`
+      :esc(msg||'E-mail ou senha não conferem. Confira e tente de novo.'));
+    document.getElementById(noAccount?'li_email':'li_pass')?.focus();
   };
   const success=(user)=>{
     if(btn){btn.classList.remove('loading'); btn.classList.add('success'); btn.innerHTML='<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5l3 3 6-6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Acesso liberado';}
@@ -300,16 +321,35 @@ function doLogin(){
   };
 
   if(API.online){
-    API.login(email,pass)
+    API.login(email,pass,remember)
       .then(u=>afterServerLogin(u,remember)).then(success)
       .catch(e=>fail(e.status===401?null:e.message));
     return;
   }
   const user=getUsers().find(u=>u.email===email);
+  if(!user) return void setTimeout(()=>fail(null,true),300);
   Promise.all([checkUserPassword(user,pass),new Promise(r=>setTimeout(r,400))]).then(([ok])=>{
     if(!ok) return fail();
     saveSession(user,remember); useLocalUser(user.id); success(user);
   }).catch(()=>fail('Não foi possível verificar a senha neste navegador.'));
+}
+
+/** Aviso tranquilo acima do botão Entrar (some quando a pessoa volta a digitar). */
+function loginNotice(html){
+  let el=document.getElementById('li_notice');
+  if(!html){ el?.remove(); return; }
+  if(!el){
+    const btn=document.getElementById('li_btn'); if(!btn) return;
+    el=document.createElement('div'); el.id='li_notice'; el.className='auth-notice'; el.setAttribute('role','status');
+    btn.parentNode.insertBefore(el,btn);
+    ['li_email','li_pass'].forEach(id=>document.getElementById(id)?.addEventListener('input',()=>loginNotice(''),{once:true}));
+  }
+  el.innerHTML=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.3"/><path d="M8 7.2v3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="5.1" r=".85" fill="currentColor"/></svg><span>${html}</span>`;
+}
+function registerWith(){
+  const email=(document.getElementById('li_email')?.value||'').trim();
+  switchTab('register');
+  setTimeout(()=>{ const i=document.getElementById('rg_email'); if(i){ i.value=email; } document.getElementById('rg_name')?.focus(); },30);
 }
 
 // ── REGISTER ──
@@ -330,6 +370,9 @@ function doRegister(){
   if(pass!==confirm){fieldErr('rg_confirm_err','As senhas não coincidem'); setInputState('rg_confirm','error'); valid=false;}
   if(!valid) return;
 
+  const company=needsCompany()?(document.getElementById('rg_company')?.value||'').trim():undefined;
+  if(needsCompany()&&company.length<2) return showToast('Informe o nome da empresa','var(--amber)');
+
   const btn=document.getElementById('rg_btn');
   const showSuccess=(newUser)=>{
     document.getElementById('authFormArea').innerHTML=`
@@ -345,9 +388,10 @@ function doRegister(){
 
   if(API.online){
     if(btn){btn.disabled=true; btn.textContent='Criando conta…';}
-    API.register(name,email,pass).then(u=>u&&u.pending?(showPendingApproval(name),null):afterServerLogin(u,true).then(showSuccess)).catch(e=>{
+    const invited=!!API.invite;
+    API.register(name,email,pass,company).then(u=>u&&u.pending?(showPendingApproval(name),null):afterServerLogin(u,true).then(showSuccess)).catch(e=>{
       if(btn){btn.disabled=false; btn.textContent='Criar conta';}
-      if(e.status===409){fieldErr('rg_email_err','Este e-mail já está cadastrado'); setInputState('rg_email','error');}
+      if(e.status===409){fieldErr('rg_email_err',invited?'Este e-mail já tem conta. Use a aba Entrar para aceitar o convite.':'Este e-mail já está cadastrado'); setInputState('rg_email','error');}
       else if(e.details&&e.details.password){fieldErr('rg_pass_err',e.details.password[0]); setInputState('rg_pass','error');}
       else showToast(e.message,'var(--red)');
     });
@@ -361,7 +405,7 @@ function doRegister(){
   if(btn){btn.disabled=true; btn.textContent='Criando conta…';}
   (async()=>{
     const initials=name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
-    const newUser={id:'u_'+Date.now(), name, email, role:'Usuário', initials, createdAt:new Date().toISOString()};
+    const newUser={id:await accountIdFor(email), name, email, role:'Usuário', initials, createdAt:new Date().toISOString()};
     await setUserPassword(newUser,pass);
     users.push(newUser);
     saveUsers(users);
@@ -457,7 +501,7 @@ async function finishOAuth(provider,idToken){
       user=users.find(u=>u.email===email);
       if(!user){
         const initials=name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('');
-        user={id:'u_'+Date.now(),name,email,role:'Usuário',initials,provider:label,hash:null,createdAt:new Date().toISOString()};
+        user={id:await accountIdFor(email),name,email,role:'Usuário',initials,provider:label,hash:null,createdAt:new Date().toISOString()};
         users.push(user); saveUsers(users);
       }
       saveSession(user,true);
@@ -490,8 +534,8 @@ function showLegal(kind){
     <h4>7. Alterações</h4>Estes termos podem ser atualizados; quando isso acontecer, você será convidado a aceitar a nova versão.`;
   const priv=API.online?`<h4>1. Dados tratados</h4>Nome, e-mail corporativo, registros de acesso (data, hora, IP e ação) e os contratos e seus dados (partes, CNPJ/CPF, valores, datas), que podem conter dados pessoais de terceiros.
     <h4>2. Finalidade e base legal</h4>Gestão contratual da empresa e segurança da informação (LGPD, art. 7º, incisos II, V e IX). Os dados não são usados para outra finalidade.
-    <h4>3. Quem acessa</h4>Somente você e as pessoas com quem você compartilhar um espaço. Administradores gerenciam contas, mas não acessam o conteúdo dos contratos; quando uma conta é desativada, os arquivos dela podem ser transferidos para outra pessoa, com registro em auditoria.
-    <h4>4. Segurança</h4>Conexão criptografada (HTTPS). Contratos, nomes de espaços, pastas e arquivos são guardados criptografados (AES-256). Senhas são armazenadas com hash (bcrypt). Sessões expiram e podem ser encerradas em todos os aparelhos.
+    <h4>3. Quem acessa</h4>Somente você e as pessoas com quem você compartilhar um espaço. Administradores gerenciam contas, mas não acessam o conteúdo dos contratos; quando uma conta é desativada, os arquivos dela podem ser transferidos para outra pessoa, com registro em auditoria.${API.cloud?' O responsável técnico pelo projeto no Supabase pode, em tese, acessar o banco de dados.':''}
+    <h4>4. Segurança</h4>Conexão criptografada (HTTPS). ${API.cloud?'Contratos e arquivos ficam no Supabase, que criptografa os discos (AES-256); o banco só entrega a cada pessoa o que ela pode ver.':'Contratos, nomes de espaços, pastas e arquivos são guardados criptografados (AES-256).'} Senhas são armazenadas com hash (bcrypt). Sessões expiram e podem ser encerradas em todos os aparelhos.
     <h4>5. Leitura por IA</h4>Quando a leitura automática está ativa, o arquivo do contrato é enviado à Anthropic (fornecedora do Claude), apenas para extrair os dados, conforme o contrato de serviço entre a empresa e o fornecedor.
     <h4>6. Retenção</h4>Os contratos ficam guardados enquanto forem necessários à empresa ou exigidos por lei. Os registros de acesso são mantidos pelo prazo definido pela empresa (padrão: 5 anos).
     <h4>7. Seus direitos</h4>Você pode baixar seus dados em <b>Minha conta › Baixar meus dados</b> e pedir correção ou exclusão ao encarregado de dados (DPO) da empresa.
@@ -679,7 +723,7 @@ function playWelcome(user){
 // ── LOGOUT ──
 function logout(){
   if(API.online){ API.logout(); clearData(); } else useLocalUser(null);
-  clearSession(); closeModal(); closeDrawer(); clearSearch(); if(S.view==='search') S.view='dashboard';
+  clearSession(); closeModal(); closeDrawer(); clearSearch(); if(S.view==='search') S.view='planilhas';
   const app=document.getElementById('appRoot');
   app.style.transition='opacity .25s'; app.style.opacity='0';
   setTimeout(()=>{
@@ -727,12 +771,13 @@ function hideSplash(then,toLogin){
 }
 function initAuth(){
   const y=document.getElementById('authYear'); if(y) y.textContent=new Date().getFullYear();
-  document.documentElement.classList.toggle('no-signup',API.online&&!API.signup);
-  renderAuthForm();
+  document.documentElement.classList.toggle('no-signup',API.online&&!API.signup&&!API.invite);
+  if(API.invite) switchTab('register'); else renderAuthForm();
+  if(API.inviteExpired) setTimeout(()=>showToast('Este convite venceu ou já foi usado. Peça um novo ao administrador.','var(--amber)'),3200);
   if(API.online){
     // modo servidor: a sessão fica num cookie httpOnly; pergunta ao servidor se ela ainda vale
-    API.me().then(async u=>{ await afterServerLogin(u,true); showSessionApp(getSession()); })
-      .catch(()=>{ API.authed=false; clearSession(); hideSplash(playAuthEnter,true); });
+    API.me().then(async u=>{ await afterServerLogin(u,true); showSessionApp(getSession()); if(API.invite) setTimeout(()=>showToast('Você abriu um convite. Para aceitar, saia desta conta e entre com o e-mail convidado.','var(--amber)'),3500); })
+      .catch(e=>{ API.authed=false; if(API.unreachable||e.status===0) setTimeout(()=>showToast('Sem conexão com a nuvem. Verifique a internet e recarregue a página.','var(--amber)'),1500); clearSession(); hideSplash(playAuthEnter,true); });
     return;
   }
   const session=getSession();

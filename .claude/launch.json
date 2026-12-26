@@ -1,0 +1,25 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend-local",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        ".claude/serve.py",
+        "5178",
+        "frontend"
+      ],
+      "port": 5178
+    },
+    {
+      "name": "supabase-teste",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "backend/node_modules/tsx/dist/cli.mjs",
+        "backend/tests/support/fakeSupabase.ts",
+        "5190"
+      ],
+      "port": 5190
+    }
+  ]
+}

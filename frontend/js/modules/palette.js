@@ -5,7 +5,7 @@ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 
 function paletteItems(){
   const nav=[
-    {k:'Ir para',t:'Visão geral',run:()=>goHome(),ic:'grid'},
+    {k:'Ir para',t:'Painel de controle',run:()=>goPlanilhas(),ic:'grid'},
     {k:'Ir para',t:'Todos os arquivos',run:()=>goFiles(),ic:'folder'},
     {k:'Ir para',t:'Vencimentos',run:()=>goVencimentos(),ic:'clock'},
     {k:'Ir para',t:'Relatórios',run:()=>goRelatorios(),ic:'chart'},
@@ -19,7 +19,7 @@ function paletteItems(){
   (function walk(nodes,path){ nodes.forEach(n=>{ const p=[...path,n.name]; folders.push({k:'Pasta',t:n.name,sub:p.slice(0,-1).join(' › '),run:()=>selectFolder(n.id),ic:'folder'}); walk(n.children||[],p); }); })(DATA.folders,[]);
   const docs=allFilesList().map(f=>{
     const fid=fileFolderId(f.id); const p=fid&&fid!=='root'?(getFolderPath(fid)||[]).map(n=>n.name).join(' › '):'Sem pasta';
-    return {k:'Contrato',t:f.name,sub:p,extra:[...(f.parties||[]),...(f.cnpj||[]),f.object||''].join(' '),st:st(f),run:()=>selectFile(f.id),ic:'doc'};
+    return {k:'Contrato',id:f.id,t:f.name,sub:p,extra:[...(f.parties||[]),...(f.cnpj||[]),f.object||''].join(' '),st:st(f),run:()=>selectFile(f.id),ic:'doc'};
   });
   return [...nav,...folders,...docs];
 }
@@ -42,7 +42,14 @@ function filterPalette(q){
   let items=PAL.all;
   if(toks.length) items=items.filter(it=>{const h=norm(it.t+' '+(it.sub||'')+' '+(it.extra||'')+' '+it.k); return toks.every(t=>h.includes(t));});
   else items=items.slice(0,40);
-  PAL.items=items.slice(0,40); PAL.sel=0; renderPalette(q);
+  items=items.slice(0,40);
+  // trechos achados dentro dos documentos (texto lido sem IA)
+  if(typeof ftSearch==='function'&&q.trim().length>=3){
+    if(!FT.started&&!FT.busy) ftIndexAll();
+    const seen=new Set(items.filter(it=>it.id).map(it=>it.id));
+    ftSearch(q,8).filter(h=>!seen.has(h.f.id)).forEach(h=>items.push({k:'No texto',t:h.f.name,snip:h.snip,st:st(h.f),run:()=>selectFile(h.f.id),ic:'doc'}));
+  }
+  PAL.items=items; PAL.sel=0; renderPalette(q);
 }
 const PAL_IC={grid:'▦',folder:'▭',clock:'◷',chart:'▤',plus:'+',upload:'⇪',down:'⇩',spark:'✦',user:'◉',doc:'▯'};
 function renderPalette(q){
@@ -50,10 +57,10 @@ function renderPalette(q){
   if(!PAL.items.length){ el.innerHTML=`<div class="pal-empty">Nada encontrado para “${esc(q)}”.</div>`; return; }
   let lastK='';
   el.innerHTML=PAL.items.map((it,i)=>{
-    const head=it.k!==lastK?`<div class="pal-group">${it.k==='Contrato'?'Contratos':it.k==='Pasta'?'Espaços e pastas':it.k==='Ação'?'Ações':'Navegação'}</div>`:''; lastK=it.k;
+    const head=it.k!==lastK?`<div class="pal-group">${it.k==='Contrato'?'Contratos':it.k==='No texto'?'Dentro dos documentos':it.k==='Pasta'?'Espaços e pastas':it.k==='Ação'?'Ações':'Navegação'}</div>`:''; lastK=it.k;
     return head+`<button class="pal-item ${i===PAL.sel?'on':''}" data-i="${i}" onmouseenter="palHover(${i})" onclick="runPalette(${i})">
-      ${it.k==='Contrato'?FILE_SVG('pdf',16):it.k==='Pasta'?FOLDER_SVG(17):`<span class="pal-ic">${PAL_IC[it.ic]||'›'}</span>`}
-      <span class="pal-main"><span class="pal-t">${esc(it.t)}</span>${it.sub?`<span class="pal-sub">${esc(it.sub)}</span>`:''}</span>
+      ${it.k==='Contrato'||it.k==='No texto'?FILE_SVG('pdf',16):it.k==='Pasta'?FOLDER_SVG(17):`<span class="pal-ic">${PAL_IC[it.ic]||'›'}</span>`}
+      <span class="pal-main"><span class="pal-t">${esc(it.t)}</span>${it.sub?`<span class="pal-sub">${esc(it.sub)}</span>`:''}${it.snip?`<span class="pal-sub pal-snip">${it.snip}</span>`:''}</span>
       ${it.st?statusBadge(it.st):''}<span class="pal-enter">↵</span></button>`;
   }).join('');
 }

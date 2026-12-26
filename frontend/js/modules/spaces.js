@@ -30,9 +30,9 @@ function isSharedRoot(fid){ const n=DATA.folders.find(x=>x.id===fid); return !!(
 /** Junta os espaços vindos do servidor numa árvore só, para a interface. */
 function mergeSpaces(spaces){
   SP.list=spaces.map(s=>({id:s.id,kind:s.kind,name:s.name,role:s.role,owner:s.owner}));
-  const out={folders:[],files:{root:[]},alerts:{}};
+  const out={folders:[],files:{root:[]},alerts:{},sheets:{},vendors:{}};
   const p=spaces.find(s=>s.kind==='personal');
-  if(p){ out.folders=p.data.folders||[]; Object.assign(out.files,p.data.files||{}); if(!out.files.root) out.files.root=[]; out.alerts={...(p.data.alerts||{})}; }
+  if(p){ out.folders=p.data.folders||[]; Object.assign(out.files,p.data.files||{}); if(!out.files.root) out.files.root=[]; out.alerts={...(p.data.alerts||{})}; out.sheets={...(p.data.sheets||{})}; out.vendors={...(p.data.vendors||{})}; }
   spaces.filter(s=>s.kind==='shared').forEach(s=>{
     const key='sp_'+s.id, d=s.data||{};
     out.folders.push({id:key,name:s.name||'Pasta compartilhada',children:d.folders||[],space:{id:s.id,role:s.role,owner:s.owner&&s.owner.name}});
@@ -40,6 +40,8 @@ function mergeSpaces(spaces){
     out.files[key]=files.root||[];
     Object.keys(files).forEach(k=>{ if(k!=='root') out.files[k]=files[k]; });
     Object.entries(d.alerts||{}).forEach(([k,v])=>{ out.alerts[k==='root'?key:k]=v; });
+    Object.entries(d.sheets||{}).forEach(([k,v])=>{ out.sheets[k==='root'?key:k]=v; });
+    Object.entries(d.vendors||{}).forEach(([k,v])=>{ out.vendors[k==='root'?key:k]=v; });
   });
   return out;
 }
@@ -51,18 +53,22 @@ function splitSpaces(){
   const collect=(nodes,set)=>nodes.forEach(n=>{set.add(n.id); collect(n.children||[],set);});
   DATA.folders.filter(n=>n.space).forEach(n=>{
     const ids=new Set(); collect(n.children||[],ids);
-    const files={root:DATA.files[n.id]||[]}; const alerts={};
-    ids.forEach(id=>{ if(DATA.files[id]) files[id]=DATA.files[id]; if(DATA.alerts[id]!==undefined) alerts[id]=DATA.alerts[id]; });
+    const files={root:DATA.files[n.id]||[]}; const alerts={}; const sheets={}; const SH=DATA.sheets||{}; const vendors={}; const VD=DATA.vendors||{};
+    ids.forEach(id=>{ if(DATA.files[id]) files[id]=DATA.files[id]; if(DATA.alerts[id]!==undefined) alerts[id]=DATA.alerts[id]; if(SH[id]) sheets[id]=SH[id]; if(VD[id]) vendors[id]=VD[id]; });
     if(DATA.alerts[n.id]!==undefined) alerts.root=DATA.alerts[n.id];
+    if(SH[n.id]) sheets.root=SH[n.id];
+    if(VD[n.id]) vendors.root=VD[n.id];
     ids.add(n.id); ids.forEach(id=>sharedIds.add(id));
-    result.push({id:n.space.id,data:{folders:n.children||[],files,alerts}});
+    result.push({id:n.space.id,data:{folders:n.children||[],files,alerts,sheets,vendors}});
   });
   const p=personalSpace();
   if(p){
-    const files={root:DATA.files.root||[]}, alerts={};
+    const files={root:DATA.files.root||[]}, alerts={}, sheets={}, vendors={};
     Object.keys(DATA.files).forEach(k=>{ if(k!=='root'&&!sharedIds.has(k)) files[k]=DATA.files[k]; });
     Object.keys(DATA.alerts).forEach(k=>{ if(!sharedIds.has(k)) alerts[k]=DATA.alerts[k]; });
-    result.unshift({id:p.id,data:{folders:DATA.folders.filter(n=>!n.space),files,alerts}});
+    Object.keys(DATA.sheets||{}).forEach(k=>{ if(!sharedIds.has(k)) sheets[k]=DATA.sheets[k]; });
+    Object.keys(DATA.vendors||{}).forEach(k=>{ if(!sharedIds.has(k)) vendors[k]=DATA.vendors[k]; });
+    result.unshift({id:p.id,data:{folders:DATA.folders.filter(n=>!n.space),files,alerts,sheets,vendors}});
   }
   return result;
 }
@@ -185,7 +191,7 @@ function confirmLeaveSpace(spaceId){
     <div class="modal-actions"><button class="btn-danger" onclick="doLeaveSpace(${spaceId})">Sair do espaço</button><button class="btn-ghost" onclick="closeModal()">Cancelar</button></div></div>`);
 }
 async function doLeaveSpace(spaceId){
-  try{ await API.removeMember(spaceId,getSession()?.id); closeModal(); closeDrawer(); S.view='dashboard'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Você saiu do espaço','var(--green)'); }
+  try{ await API.removeMember(spaceId,getSession()?.id); closeModal(); closeDrawer(); S.view='planilhas'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Você saiu do espaço','var(--green)'); }
   catch(e){ showToast(e.message,'var(--red)'); }
 }
 function confirmDeleteSpace(spaceId){
@@ -195,7 +201,7 @@ function confirmDeleteSpace(spaceId){
     <div class="modal-actions"><button class="btn-danger" onclick="doDeleteSpace(${spaceId})">Excluir</button><button class="btn-ghost" onclick="closeModal()">Cancelar</button></div></div>`);
 }
 async function doDeleteSpace(spaceId){
-  try{ await API.deleteSpace(spaceId); closeModal(); closeDrawer(); S.view='dashboard'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Espaço excluído','var(--red)'); }
+  try{ await API.deleteSpace(spaceId); closeModal(); closeDrawer(); S.view='planilhas'; S.folder=null; applyWorkspace(await API.loadSpaces()); showToast('Espaço excluído','var(--red)'); }
   catch(e){ showToast(e.message,'var(--red)'); }
 }
 async function renameSharedRoot(fid,name){
