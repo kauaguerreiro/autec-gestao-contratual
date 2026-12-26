@@ -23,6 +23,7 @@ Os arquivos são scripts clássicos carregados em ordem pelo `index.html`. Funç
 | `modules/auth.js` | Login, cadastro, sessão, abertura animada e boas-vindas |
 | `modules/financeiro.js` | Tela Financeiro: entradas e saídas dos contratos por mês e ano, marcação Pagar/Receber (contrato, linha da planilha ou espaço inteiro) e exportação |
 | `modules/prejuizo.js` | Tela Conferência de notas: lê notas fiscais em XML, compara com o contrato (valor, reajuste, repetição, término) e acompanha a cobrança |
+| `modules/notaspdf.js` | Notas fiscais em PDF: leitura sem IA, pela posição do texto, e janela de conferência |
 | `modules/admin.js` | Conta do usuário (troca de senha) e administração: usuários e auditoria |
 | `modules/palette.js` | Busca rápida (Ctrl+K): telas, ações, pastas e contratos |
 | `modules/main.js` | Inicialização: `API.detect().then(init)` |

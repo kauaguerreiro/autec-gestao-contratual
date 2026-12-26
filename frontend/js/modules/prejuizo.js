@@ -1,6 +1,6 @@
-/* Autec — Conferência de notas: compara as notas fiscais (XML) e os valores pagos com o que o contrato manda pagar.
+/* Autec — Conferência de notas: compara as notas fiscais (XML ou PDF, ver notaspdf.js) e os valores pagos com o que o contrato manda pagar.
    Só olha contratos a pagar. Aponta POSSÍVEIS perdas; quem decide é a pessoa.
-   Notas: DATA.vendors[espaço][cnpj].notas (o arquivo XML não é guardado, só estes campos).
+   Notas: DATA.vendors[espaço][cnpj].notas (o arquivo não é guardado, só estes campos).
    Decisões: f.caca[mês] no contrato e sh.caca[linha|mês] na planilha = {s, v, at}. */
 
 const CP_TIPO={acima:'Acima do contrato',reaj:'Reajuste fora do combinado',dupla:'Cobrança repetida',vencido:'Contrato já terminado'};
@@ -43,7 +43,7 @@ async function cpRead(file){
   try{ return new TextDecoder(enc).decode(buf); }catch(e){ return new TextDecoder().decode(buf); }
 }
 
-/** XMLs de dentro de um ZIP (a contabilidade costuma mandar assim). */
+/** XMLs e PDFs de dentro de um ZIP (a contabilidade costuma mandar assim). */
 async function cpUnzip(file){
   const buf=await file.arrayBuffer(), dv=new DataView(buf), out=[]; let e=buf.byteLength-22; const min=Math.max(0,e-65536);
   while(e>=min&&dv.getUint32(e,true)!==0x06054b50) e--; if(e<min) return out;
@@ -51,7 +51,7 @@ async function cpUnzip(file){
   for(let i=0;i<n&&p+46<=buf.byteLength&&dv.getUint32(p,true)===0x02014b50;i++){
     const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), size=dv.getUint32(p+24,true), nl=dv.getUint16(p+28,true), at=dv.getUint32(p+42,true);
     const name=new TextDecoder().decode(new Uint8Array(buf,p+46,nl)); p+=46+nl+dv.getUint16(p+30,true)+dv.getUint16(p+32,true);
-    if(!/\.xml$/i.test(name)||/__MACOSX/.test(name)||size>20e6||(left-=size)<0) continue;
+    if(!/\.(xml|pdf)$/i.test(name)||/__MACOSX/.test(name)||size>20e6||(left-=size)<0) continue;
     const ds=at+30+dv.getUint16(at+26,true)+dv.getUint16(at+28,true), data=new Uint8Array(buf,ds,csize);
     if(method===0) out.push(new File([data],name));
     else if(method===8) try{ out.push(new File([await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()],name)); }catch(err){ out.push(new File([''],name)); }
@@ -61,6 +61,8 @@ async function cpUnzip(file){
 
 // ── notas guardadas ──
 function cpNotas(){ const out=[]; Object.entries(DATA.vendors||{}).forEach(([top,V])=>Object.entries(V||{}).forEach(([cnpj,v])=>(v?.notas||[]).forEach(o=>out.push({...o,cnpj,name:v.name||'',top,o})))); return out; }
+/** Já está aqui? Pela chave ou, se um dos lados não tem chave, por fornecedor, número, data e valor. */
+function cpHas(L,n){ const key=/^\d{44}(\d{6})?$/; return L.some(o=>o.id===n.id||(n.n&&o.cnpj===n.cnpj&&o.n===n.n&&o.dt===n.dt&&Math.abs(o.v-n.v)<0.01&&!(key.test(o.id)&&key.test(n.id)))); }
 function cpPut(top,nota){
   const V=DATA.vendors[top]=DATA.vendors[top]||{}, v=V[nota.cnpj]=V[nota.cnpj]||{docs:[]};
   v.docs=v.docs||[]; if(!v.name&&nota.name) v.name=nota.name; v.notas=v.notas||[]; if(v.notas.length>=CP_MAX_NOTAS) return false;
@@ -202,7 +204,7 @@ function renderPrejuizo(el){
   <p class="fn-foot">${finPl(R.ok,'cobrança está de acordo','cobranças estão de acordo')} com o contrato.${R.propria.length?` ${finPl(R.propria.length,'nota emitida','notas emitidas')} pela própria empresa ${R.propria.length===1?'ficou':'ficaram'} de fora.`:''}</p>`
   :`<section class="rx-card cp-empty">
     <h2>Comece carregando as notas fiscais</h2>
-    <p>Use o arquivo XML da nota, não o PDF. Seu fornecedor ou a contabilidade tem esse arquivo. Pode carregar tudo misturado: várias notas, uma pasta arrastada para cá ou um arquivo ZIP. O Autec separa por contrato e por mês.</p>
+    <p>Aceita XML e PDF. Se tiver os dois, prefira o XML, que é lido sem erro. Pode carregar tudo misturado: várias notas, uma pasta arrastada para cá ou um arquivo ZIP. O Autec separa por contrato e por mês.</p>
     <button class="rx-export" onclick="cpPick()">Carregar notas</button>
     <ul><li><b>Acima do contrato</b>Nota com valor maior que o combinado</li><li><b>Reajuste fora do combinado</b>Aumento antes de 12 meses ou maior que o índice</li><li><b>Cobrança repetida</b>Duas notas iguais no mesmo mês</li><li><b>Contrato já terminado</b>Cobrança depois do fim, sem aditivo</li></ul>
   </section>`}`;
@@ -255,20 +257,31 @@ function cpLooseHtml(n,w,R){
 }
 
 // ── ações ──
-function cpPick(){ const i=document.createElement('input'); i.type='file'; i.accept='.xml,.zip'; i.multiple=true; i.onchange=()=>cpImport([...i.files]); i.click(); }
+function cpPick(){ const i=document.createElement('input'); i.type='file'; i.accept='.xml,.pdf,.zip'; i.multiple=true; i.onchange=()=>cpImport([...i.files]); i.click(); }
 async function cpImport(list){
   showToast('Lendo as notas…','var(--gold)'); const files=[]; let badZip=0;
   for(const f of list){ if(!/\.zip$/i.test(f.name)){ files.push(f); continue; } let L=[]; try{ L=await cpUnzip(f); } catch(e){} if(L.length) files.push(...L); else badZip++; }
-  const C=cpContracts(), have=new Set(cpNotas().map(n=>n.id)); let add=0, rep=0, bad=badZip, canc=0, full=0, solto=0;
-  for(const f of files){
+  const C=cpContracts(), have=new Map(), ask=[]; let add=0, semPdf=0, rep=0, bad=badZip, canc=0, full=0, solto=0;
+  const idx=n=>{ if(!have.has(n.cnpj)) have.set(n.cnpj,[]); return have.get(n.cnpj); }; cpNotas().forEach(n=>idx(n).push(n));
+  const put=n=>{ if(cpHas(idx(n),n)){ rep++; return; } idx(n).push(n); const m=cpMatch(n,C).m, top=m&&m.x.can?m.x.spaceId:'root'; if(cpPut(top,n)){ add++; if(!m) solto++; } else full++; };
+  const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)); // depois dos XMLs: se vierem os dois, vale o XML
+  for(const f of files.filter(f=>!pdfs.includes(f))){
     let r; try{ r=f.size>20e6?{notas:[],canc:0}:cpParse(await cpRead(f)); }catch(e){ r={notas:[],canc:0}; }
     canc+=r.canc; if(!r.notas.length&&!r.canc) bad++;
-    r.notas.forEach(n=>{ if(have.has(n.id)){ rep++; return; } have.add(n.id); const m=cpMatch(n,C).m, top=m&&m.x.can?m.x.spaceId:'root'; if(cpPut(top,n)){ add++; if(!m) solto++; } else full++; });
+    r.notas.forEach(put);
+  }
+  for(let i=0;i<pdfs.length;i+=4){
+    if(pdfs.length>8) showToast(`Lendo PDF ${i+1} de ${pdfs.length}…`,'var(--gold)');
+    const R=await Promise.all(pdfs.slice(i,i+4).map(async f=>{ try{ return f.size>30e6?{bad:true}:await npRead(f,C); }catch(e){ return {off:true}; } }));
+    R.forEach((r,j)=>{ if(r.off){ semPdf++; return; } if(r.bad){ bad++; return; } canc+=r.canc||0;
+      (r.ok||[]).forEach(n=>put({id:n.id||`${n.cnpj}-${n.n}-${n.dt}`,n:n.n,cnpj:n.cnpj,name:n.name,dt:n.dt,comp:n.comp,v:n.v}));
+      (r.ask||[]).forEach(n=>{ if(n.id&&idx(n).some(o=>o.id===n.id)) rep++; else ask.push({file:pdfs[i+j],r:n}); }); });
   }
   if(add) saveData();
   if(S.view==='prejuizo') renderWorkspace(); else goPrejuizo();
-  const msg=[add?finPl(add,'nota carregada','notas carregadas'):'Nenhuma nota nova',solto?`${solto} sem contrato ligado`:'',rep?`${rep} já ${rep===1?'estava':'estavam'} aqui`:'',canc?finPl(canc,'cancelada ignorada','canceladas ignoradas'):'',bad?`${finPl(bad,'arquivo não é','arquivos não são')} nota fiscal em XML`:'',full?`${full} acima do limite por fornecedor`:''].filter(Boolean).join(' · ');
-  showToast(msg,add&&!bad&&!full?'var(--green)':'var(--amber)');
+  const msg=[add?finPl(add,'nota carregada','notas carregadas'):ask.length?'':'Nenhuma nota nova',ask.length?finPl(ask.length,'nota para você conferir','notas para você conferir'):'',semPdf?`${finPl(semPdf,'PDF não foi lido','PDFs não foram lidos')}: confira a internet`:'',solto?`${solto} sem contrato ligado`:'',rep?`${rep} já ${rep===1?'estava':'estavam'} aqui`:'',canc?finPl(canc,'cancelada ignorada','canceladas ignoradas'):'',bad?`${finPl(bad,'arquivo não é','arquivos não são')} nota fiscal que o Autec consiga ler`:'',full?`${full} acima do limite por fornecedor`:''].filter(Boolean).join(' · ');
+  showToast(msg,add&&!bad&&!full&&!semPdf?'var(--green)':'var(--amber)');
+  npReview(ask);
 }
 function cpSave(f,s){
   const x=f.x, val=s?{s,v:f.v,at:todayISO()}:null, host=x.f||x.sh, k=x.f?f.k:shRowKey(x.sh,x.row,x.i)+'|'+f.k;

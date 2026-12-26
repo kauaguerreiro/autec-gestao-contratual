@@ -1750,3 +1750,11 @@ button.sh-lrow:hover{background:var(--s3)}
 @media(max-width:640px){.cp-tools .fn-seg{flex-wrap:wrap}.cp-table .fn-name{min-width:140px;max-width:160px}}
 @media print{.cp-tabs,.cp-tools{display:none!important}}
 .cp-dot.miss,.rx-keys i.cp-dot.miss{border:1.5px dashed #9A6B1C}.cp-tabs{overflow-y:hidden}
+
+/* Conferência de nota em PDF */
+.np-modal{width:980px;max-width:calc(100vw - 28px);max-height:calc(100vh - 32px);display:flex;flex-direction:column}
+.np-body{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(230px,1fr);gap:18px;min-height:0;flex:1}
+.np-view{height:62vh;overflow:auto;border:1px solid var(--b1);border-radius:var(--r8);background:var(--s3);padding:8px}.np-view canvas{display:block;width:100%;height:auto;background:#fff}
+.np-form{overflow-y:auto;display:flex;flex-direction:column;gap:11px}.np-f span{display:block;margin-bottom:4px;font-size:12px;font-weight:500;color:var(--t2)}.np-f .modal-input{margin:0;width:100%}.np-miss{border-color:var(--amber);background:var(--ad)}
+.np-modal .modal-actions{margin-top:14px}
+@media(max-width:720px){.np-modal{overflow-y:auto}.np-body{grid-template-columns:1fr;flex:none}.np-view{height:36vh}}

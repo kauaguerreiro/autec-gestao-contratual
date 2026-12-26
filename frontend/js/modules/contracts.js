@@ -486,7 +486,7 @@ document.addEventListener('drop',e=>{
   if(!dragHasFiles(e)) return;
   e.preventDefault(); hideDragOverlay();
   if(!appVisible()) return;
-  collectDropped(e.dataTransfer).then(entries=>{ const xml=entries.filter(x=>/\.(xml|zip)$/i.test(x.file.name)), rest=entries.filter(x=>!xml.includes(x)); // nota fiscal vai para o Conferência de notas
+  collectDropped(e.dataTransfer).then(entries=>{ const xml=entries.filter(x=>(S.view==='prejuizo'?/\.(xml|zip|pdf)$/i:/\.(xml|zip)$/i).test(x.file.name)), rest=entries.filter(x=>!xml.includes(x)); // nota fiscal vai para a Conferência de notas
     if(xml.length) cpImport(xml.map(x=>x.file)); if(rest.length||!xml.length) return startUpload(rest); }).catch(()=>showToast('Não foi possível ler os arquivos soltos','var(--red)'));
 });
 
