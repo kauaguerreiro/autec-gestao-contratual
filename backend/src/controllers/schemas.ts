@@ -61,7 +61,7 @@ const sheetSchema = z.object({
     notice: z.number().int().min(0).max(3650).optional(), index: z.string().max(20).optional(), pct: z.number().min(0).max(1000).optional() })).optional(),
   /** Por linha: contrato a pagar ('out') ou a receber ('in'), quando difere da regra do espaço. */
   flows: z.record(z.string(), z.enum(['in', 'out'])).optional(),
-  /** Caça-prejuízo, por linha e mês: o que a pessoa decidiu sobre cada caso. */
+  /** Conferência de notas, por linha e mês: o que a pessoa decidiu sobre cada caso. */
   caca: z.record(z.string(), z.object({ s: z.enum(['cob', 'rec', 'ok']), v: z.number(), at: z.string().max(40).optional() })).optional(),
   /** O que mudou na última atualização da planilha. */
   lastChange: z.object({

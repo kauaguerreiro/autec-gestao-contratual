@@ -10,7 +10,7 @@ function paletteItems(){
     {k:'Ir para',t:'Vencimentos',run:()=>goVencimentos(),ic:'clock'},
     {k:'Ir para',t:'Relatórios',run:()=>goRelatorios(),ic:'chart'},
     {k:'Ir para',t:'Financeiro',run:()=>goFinanceiro(),ic:'chart'},
-    {k:'Ir para',t:'Caça-prejuízo',run:()=>goPrejuizo(),ic:'chart'},
+    {k:'Ir para',t:'Conferência de notas',run:()=>goPrejuizo(),ic:'chart'},
     {k:'Ação',t:newFolderLabel(),run:()=>{ if(S.view!=='folder'&&S.view!=='files') goFiles(); setTimeout(openNewFolderModal,200); },ic:'plus'},
     {k:'Ação',t:'Carregar contratos',run:()=>{ if(S.view!=='folder'&&S.view!=='files') goFiles(); setTimeout(triggerUpload,200); },ic:'upload'},
     {k:'Ação',t:'Exportar relatório Excel',run:()=>exportAllReport(),ic:'down'},

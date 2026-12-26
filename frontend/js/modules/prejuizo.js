@@ -1,4 +1,4 @@
-/* Autec — Caça-prejuízo: compara as notas fiscais (XML) e os valores pagos com o que o contrato manda pagar.
+/* Autec — Conferência de notas: compara as notas fiscais (XML) e os valores pagos com o que o contrato manda pagar.
    Só olha contratos a pagar. Aponta POSSÍVEIS perdas; quem decide é a pessoa.
    Notas: DATA.vendors[espaço][cnpj].notas (o arquivo XML não é guardado, só estes campos).
    Decisões: f.caca[mês] no contrato e sh.caca[linha|mês] na planilha = {s, v, at}. */
@@ -41,6 +41,22 @@ async function cpRead(file){
   const buf=await file.arrayBuffer(), head=new TextDecoder('latin1').decode(buf.slice(0,200));
   let enc=(head.match(/encoding=["']([\w-]+)["']/i)||[])[1]||'utf-8';
   try{ return new TextDecoder(enc).decode(buf); }catch(e){ return new TextDecoder().decode(buf); }
+}
+
+/** XMLs de dentro de um ZIP (a contabilidade costuma mandar assim). */
+async function cpUnzip(file){
+  const buf=await file.arrayBuffer(), dv=new DataView(buf), out=[]; let e=buf.byteLength-22; const min=Math.max(0,e-65536);
+  while(e>=min&&dv.getUint32(e,true)!==0x06054b50) e--; if(e<min) return out;
+  let p=dv.getUint32(e+16,true), left=200e6; const n=dv.getUint16(e+10,true);
+  for(let i=0;i<n&&p+46<=buf.byteLength&&dv.getUint32(p,true)===0x02014b50;i++){
+    const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), size=dv.getUint32(p+24,true), nl=dv.getUint16(p+28,true), at=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(new Uint8Array(buf,p+46,nl)); p+=46+nl+dv.getUint16(p+30,true)+dv.getUint16(p+32,true);
+    if(!/\.xml$/i.test(name)||/__MACOSX/.test(name)||size>20e6||(left-=size)<0) continue;
+    const ds=at+30+dv.getUint16(at+26,true)+dv.getUint16(at+28,true), data=new Uint8Array(buf,ds,csize);
+    if(method===0) out.push(new File([data],name));
+    else if(method===8) try{ out.push(new File([await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()],name)); }catch(err){ out.push(new File([''],name)); }
+  }
+  return out;
 }
 
 // ── notas guardadas ──
@@ -111,7 +127,7 @@ function cpCheck(c,k,notas,certo){
   else if(anos>=1) txt+=' O contrato não tem reajuste informado.';
   return {t,v:Math.round((T-max)*100)/100,why:txt,est};
 }
-const cpState=()=>S.cp=S.cp||{year:'',space:'',st:'open',more:0};
+const cpState=()=>S.cp=S.cp||{tab:'quadro',year:String(new Date().getFullYear()),space:'',st:'open',more:0,q:'',only:''};
 function cpReport(){
   const F=cpState(), C=cpContracts(), own=[...new Set(C.flatMap(c=>c.own))], per=new Map(), notas=cpNotas(), solo=[], many=[], propria=[], skip=[], list=[];
   const put=(c,n)=>{ if(!per.has(c)) per.set(c,[]); per.get(c).push(n); };
@@ -131,10 +147,10 @@ function cpReport(){
     M.forEach((ns,k)=>add(k,cpCheck(c,k,ns,ns.every(n=>n.comp)),ns));
   });
   const yr=f=>f.k==='total'?f.ns.map(n=>n.dt).sort().pop().slice(0,4):f.k.slice(0,4);
-  const years=[...new Set([...list.map(yr),...notas.map(n=>n.dt.slice(0,4))])].sort().reverse(), spaces=[...new Map(C.map(c=>[c.x.spaceId,c.x.space])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR',{numeric:true}));
+  const years=[...new Set([String(new Date().getFullYear()),...list.map(yr),...notas.map(n=>n.dt.slice(0,4))])].sort().reverse(), spaces=[...new Map(C.map(c=>[c.x.spaceId,c.x.space])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR',{numeric:true}));
   if(F.year&&!years.includes(F.year)) F.year=''; if(F.space&&!spaces.some(s=>s[0]===F.space)) F.space='';
   const L=list.filter(f=>(!F.year||yr(f)===F.year)&&(!F.space||f.x.spaceId===F.space)).sort((a,b)=>b.v-a.v), inY=n=>!F.year||n.dt.slice(0,4)===F.year;
-  return {F,C,notas,list:L,years,spaces,solo:solo.filter(inY),many:many.filter(inY),propria:propria.filter(inY),skip,ok,of:s=>L.filter(f=>f.st===s),needIdx:!IDX&&C.some(c=>c.g.index&&c.g.index!=='Percentual')};
+  return {F,C,per,all:list,notas,list:L,years,spaces,solo:solo.filter(inY),many:many.filter(inY),propria:propria.filter(inY),skip,ok,of:s=>L.filter(f=>f.st===s),needIdx:!IDX&&C.some(c=>c.g.index&&c.g.index!=='Percentual')};
 }
 
 // ── TELA ──
@@ -154,14 +170,15 @@ function renderPrejuizo(el){
         <small>${esc(f.x.space)}${f.k==='total'?'':' · '+cpMes(f.k)}${nf.length?` · Nota ${esc(nf.slice(0,4).join(', '))}${nf.length>4?` e mais ${nf.length-4}`:''}`:''}${f.ns.some(n=>n.pag)?' · valor pago informado no contrato':''}</small></div>
       <div class="cp-side"><b>${brl(f.v)}</b>${f.est?'<small>estimativa</small>':''}
         ${f.x.can?`<div class="cp-acts">${f.st==='open'||f.st==='cob'?`<button class="gs-btn" onclick="cpCharge(${i})">${f.st==='cob'?'Ver mensagem':'Cobrar'}</button><button class="gs-btn" onclick="cpMark(${i},'rec')">Recuperado</button>${f.st==='open'?`<button class="cp-link" onclick="cpMark(${i},'ok')">Está certo</button>`:`<button class="cp-link" onclick="cpMark(${i},'')">Desfazer</button>`}`:`<button class="cp-link" onclick="cpMark(${i},'')">Desfazer</button>`}</div>`:''}</div></article>`; };
+  const Y=+F.year||new Date().getFullYear(), tab=(k,l,n)=>`<button role="tab" aria-selected="${F.tab===k}" class="cp-tab" onclick="cpSet('tab','${k}')">${l}${n?` <span>${n}</span>`:''}</button>`;
   const loose=[...R.many.map(n=>({n,w:'Mais de um contrato possível'})),...R.solo.map(n=>({n,w:'Sem contrato cadastrado'}))];
   el.innerHTML=`
   <section class="rx-hero">
     <div class="rx-top">
-      <div><h1 class="rx-title">Caça-prejuízo</h1><p class="rx-sub">Compara as notas fiscais com os contratos e mostra onde pode haver dinheiro perdido.</p><p class="fn-print-only">Emitido em ${nowLabel()}</p></div>
-      <div class="fn-actions">${R.notas.length?`<button class="btn-ghost" onclick="cpOpenNotas()">Notas carregadas</button>`:''}${any?`<button class="btn-ghost" onclick="window.print()">PDF ou imprimir</button><button class="rx-export" onclick="cpPick()">Carregar notas (XML)</button>`:''}</div>
+      <div><h1 class="rx-title">Conferência de notas</h1><p class="rx-sub">Compara as notas fiscais com os contratos e mostra onde pode haver dinheiro perdido.</p><p class="fn-print-only">Emitido em ${nowLabel()}</p></div>
+      <div class="fn-actions">${R.notas.length?`<button class="btn-ghost" onclick="cpOpenNotas()">Notas carregadas</button>`:''}${any?`<button class="btn-ghost" onclick="window.print()">PDF ou imprimir</button><button class="rx-export" onclick="cpPick()">Carregar notas</button>`:''}</div>
     </div>
-    ${any?`<div class="rx-filters">${sel('year','Ano',[['','Todos os anos'],...R.years.map(y=>[y,y])])}${sel('space','Espaço',[['','Todos os espaços'],...R.spaces])}</div>
+    ${any?`<div class="rx-filters">${sel('year','Ano',[...(F.tab==='casos'?[['','Todos os anos']]:[]),...R.years.map(y=>[y,y])])}${sel('space','Espaço',[['','Todos os espaços'],...R.spaces])}</div>
     <div class="rx-kpis cp-kpis">
       ${kpi('Possível prejuízo',brl(sum(open))==='—'?'R$ 0':brl(sum(open)),open.length?finPl(open.length,'caso para conferir','casos para conferir'):'Nada para conferir',open.length?'fn-neg':'')}
       ${kpi('Em cobrança',brl(sum(cob))==='—'?'R$ 0':brl(sum(cob)),finPl(cob.length,'caso cobrado','casos cobrados'))}
@@ -171,24 +188,65 @@ function renderPrejuizo(el){
   </section>
   ${any?`
   ${R.skip.length?`<div class="fn-warn"><span><b>${finPl(R.skip.length,'cobrança não foi comparada','cobranças não foram comparadas')}</b> porque falta informação no contrato.</span><button class="gs-btn" onclick="cpOpenSkip()">Ver quais</button></div>`:''}
-  <section class="rx-card">
+  <div class="cp-tabs" role="tablist">${tab('quadro','Por contrato')}${tab('casos','Casos encontrados',open.length)}${tab('soltas','Sem contrato',loose.length)}</div>
+  ${F.tab==='quadro'?cpGridHtml(R,Y):F.tab==='casos'?`<section class="rx-card">
     <header class="rx-ch"><div><h2>Casos encontrados</h2><p>São possíveis perdas. Confira antes de cobrar.</p></div>
       <div class="fn-seg" role="group" aria-label="Situação">${Object.entries(CP_ST).map(([k,l])=>`<button aria-pressed="${F.st===k}" onclick="cpSet('st','${k}')">${l} (${R.of(k).length})</button>`).join('')}</div></header>
     <div class="cp-list">${shown.map(item).join('')||`<div class="rx-empty">${F.st==='open'?'Nenhum caso para conferir.':'Nada aqui ainda.'}</div>`}</div>
     ${cur.length>shown.length?`<button class="rx-more" onclick="cpSet('more',${shown.length})">Mostrar mais (${cur.length-shown.length})</button>`:''}
-  </section>
-  ${loose.length?`<section class="rx-card">
+  </section>`:`<section class="rx-card">
     <header class="rx-ch"><div><h2>Notas sem contrato ligado</h2><p>Se a nota for de um contrato, escolha qual</p></div><span class="rx-count amber">${loose.length}</span></header>
-    <div class="cp-list">${loose.slice(0,8).map(({n,w})=>cpLooseHtml(n,w,R)).join('')}</div>
-    ${loose.length>8?`<button class="rx-more" onclick="cpOpenNotas(1)">Ver todas as ${loose.length}</button>`:''}
-  </section>`:''}
+    <div class="cp-list">${loose.slice(0,(F.more||0)+8).map(({n,w})=>cpLooseHtml(n,w,R)).join('')||'<div class="rx-empty">Todas as notas estão ligadas a um contrato.</div>'}</div>
+    ${loose.length>(F.more||0)+8?`<button class="rx-more" onclick="cpSet('more',${(F.more||0)+8})">Mostrar mais (${loose.length-(F.more||0)-8})</button>`:''}
+  </section>`}
   <p class="fn-foot">${finPl(R.ok,'cobrança está de acordo','cobranças estão de acordo')} com o contrato.${R.propria.length?` ${finPl(R.propria.length,'nota emitida','notas emitidas')} pela própria empresa ${R.propria.length===1?'ficou':'ficaram'} de fora.`:''}</p>`
   :`<section class="rx-card cp-empty">
     <h2>Comece carregando as notas fiscais</h2>
-    <p>Use o arquivo XML da nota, não o PDF. Seu fornecedor ou a contabilidade tem esse arquivo. Dá para escolher vários de uma vez ou arrastar para cá.</p>
-    <button class="rx-export" onclick="cpPick()">Carregar notas (XML)</button>
+    <p>Use o arquivo XML da nota, não o PDF. Seu fornecedor ou a contabilidade tem esse arquivo. Pode carregar tudo misturado: várias notas, uma pasta arrastada para cá ou um arquivo ZIP. O Autec separa por contrato e por mês.</p>
+    <button class="rx-export" onclick="cpPick()">Carregar notas</button>
     <ul><li><b>Acima do contrato</b>Nota com valor maior que o combinado</li><li><b>Reajuste fora do combinado</b>Aumento antes de 12 meses ou maior que o índice</li><li><b>Cobrança repetida</b>Duas notas iguais no mesmo mês</li><li><b>Contrato já terminado</b>Cobrança depois do fim, sem aditivo</li></ul>
   </section>`}`;
+}
+// ── QUADRO: um contrato por linha, um mês por coluna ──
+const CP_CEL={ok:['✓','De acordo'],bad:['!','Para conferir'],miss:['','Falta a nota'],skip:['?','Não deu para comparar'],fut:['','Ainda não venceu'],na:['','Fora do contrato']};
+/** Situação de cada mês do ano no contrato. Falta a nota = mês já vencido, previsto no contrato e sem nota nem valor pago. */
+function cpRow(R,c,Y){
+  const L=R.per.get(c)||[], F=R.byC.get(c)||[], now=todayISO().slice(0,7), skip=R.skipC.get(c)||[];
+  const cells=Array.from({length:12},(_,i)=>{ const k=`${Y}-${pad2(i+1)}`, ns=L.filter(n=>(n.comp||n.dt.slice(0,7))===k), f=F.find(q=>q.k===k), due=c.steps.find(s=>s.k===k);
+    const s=f&&(f.st==='open'||f.st==='cob')?'bad':ns.some(n=>skip.includes(n))?'skip':ns.length?'ok':due&&!(c.end&&k>c.end.slice(0,7))?(k<now?'miss':'fut'):'na'; return {k,s,ns,v:finSum(ns,n=>n.v)}; });
+  const tot=F.find(q=>q.k==='total'&&(q.st==='open'||q.st==='cob'));
+  return {c,cells,tot,miss:cells.filter(x=>x.s==='miss').length,bad:cells.filter(x=>x.s==='bad').length+(tot?1:0),has:cells.filter(x=>x.ns.length).length};
+}
+function cpGridRows(R,Y){
+  R.byC=new Map(); R.all.forEach(f=>{ if(!R.byC.has(f.c)) R.byC.set(f.c,[]); R.byC.get(f.c).push(f); });
+  R.skipC=new Map(); R.skip.forEach(s=>{ if(!R.skipC.has(s.c)) R.skipC.set(s.c,[]); R.skipC.get(s.c).push(s.n); });
+  return R.C.filter(c=>!R.F.space||c.x.spaceId===R.F.space).map(c=>cpRow(R,c,Y)).filter(r=>r.has||r.tot||r.cells.some(x=>x.s!=='na')).sort((a,b)=>a.c.x.name.localeCompare(b.c.x.name,'pt-BR',{numeric:true}));
+}
+function cpGridHtml(R,Y){
+  const {F}=R, all=R.rows=cpGridRows(R,Y), q=norm(F.q).trim();
+  const n={'' :all.length,bad:all.filter(r=>r.bad).length,miss:all.filter(r=>r.miss).length,none:all.filter(r=>!r.has).length};
+  const L=all.filter(r=>(!F.only||(F.only==='none'?!r.has:r[F.only]))&&(!q||norm([r.c.x.name,r.c.x.party,r.c.x.cnpj,...r.c.sup].join(' ')).includes(q)||(q.replace(/\D/g,'').length>3&&r.c.sup.some(s=>s.includes(q.replace(/\D/g,'')))))), shown=L.slice(0,(F.more||0)+20);
+  const cel=(r,x)=>{ const [ic,lb]=CP_CEL[x.s], t=`${cpMes(x.k)}: ${lb}${x.ns.length?`, ${brl(x.v)}`:''}`; return `<td class="cp-c"><i class="cp-dot ${x.s}" role="img" title="${t}" aria-label="${t}">${ic}</i></td>`; };
+  return `<section class="rx-card">
+    <header class="rx-ch"><div><h2>Notas de ${Y} por contrato</h2><p>Clique no contrato para ver as notas dele</p></div>
+      <div class="rx-keys cp-keys">${['ok','bad','miss','fut'].map(s=>`<span><i class="cp-dot ${s}">${CP_CEL[s][0]}</i>${CP_CEL[s][1]}</span>`).join('')}</div></header>
+    <div class="cp-tools"><input class="modal-input" id="cpQ" type="search" placeholder="Buscar contrato, fornecedor ou CNPJ" aria-label="Buscar contrato" value="${esc(F.q)}" oninput="cpFind(this)">
+      <div class="fn-seg" role="group" aria-label="Mostrar">${[['','Todos'],['bad','Para conferir'],['miss','Falta nota'],['none','Sem nenhuma nota']].map(([k,l])=>`<button aria-pressed="${F.only===k}" onclick="cpSet('only','${k}')">${l} (${n[k]})</button>`).join('')}</div></div>
+    <div class="rx-table-wrap"><table class="rx-table fn-table cp-table"><thead><tr><th>Contrato</th>${PAG_MESES.map(m=>`<th class="cp-c">${m}</th>`).join('')}<th class="n">Notas</th></tr></thead>
+      <tbody>${shown.map(r=>`<tr onclick="cpOpenContract(${all.indexOf(r)})"><td class="fn-name"><button class="cp-name">${esc(r.c.x.name)}</button><small>${esc(r.c.x.party||r.c.x.space)}${r.c.sup.length?'':' · sem CNPJ do fornecedor'}</small></td>${r.cells.map(x=>cel(r,x)).join('')}<td class="n">${r.has?`${r.has} ${r.has===1?'mês':'meses'}`:'—'}${r.tot?'<small class="cp-over">passou do total</small>':r.miss?`<small>${r.miss===1?'falta 1':'faltam '+r.miss}</small>`:''}</td></tr>`).join('')||`<tr><td colspan="14" class="rx-empty">Nenhum contrato aqui.</td></tr>`}</tbody></table></div>
+    ${L.length>shown.length?`<button class="rx-more cp-more" onclick="cpSet('more',${shown.length})">Mostrar mais (${L.length-shown.length})</button>`:''}
+  </section>`;
+}
+let cpTimer=null;
+function cpFind(i){ clearTimeout(cpTimer); const v=i.value; cpTimer=setTimeout(()=>{ cpSet('q',v); const e=document.getElementById('cpQ'); if(e){ e.focus(); e.setSelectionRange(v.length,v.length); } },250); }
+/** Todas as notas de um contrato no ano, mês a mês. */
+function cpOpenContract(i){
+  const r=CP.rows?.[i]; if(!r) return; const {c}=r, Y=r.cells[0].k.slice(0,4), cases=(CP.byC.get(c)||[]);
+  const line=x=>{ const f=cases.find(q=>q.k===x.k), e=cpExpect(c,x.k); return `<div class="cp-month"><i class="cp-dot ${x.s}">${CP_CEL[x.s][0]}</i><div><b>${cpMes(x.k)}</b> <small>${CP_CEL[x.s][1]}${e&&x.s!=='na'?` · contrato prevê ${brl(e.v)}`:''}</small>
+    ${x.ns.map(n=>`<p>${n.pag?'Valor pago informado no contrato':`Nota ${esc(n.n||'sem número')} · ${fmtDate(n.dt)}`}<b>${brl(n.v)}</b></p>`).join('')}${f&&(f.st==='open'||f.st==='cob')?`<p class="cp-why">${esc(f.why)}</p>`:''}</div></div>`; };
+  makeModal(`<div class="modal fn-modal"><div class="modal-title">${esc(c.x.name)}</div><div class="modal-sub" style="margin-bottom:12px">${esc(c.x.party||'')}${c.x.party?' · ':''}${Y} · ${finPl(r.has,'mês com nota','meses com nota')}${r.miss?`, ${r.miss===1?'falta 1':'faltam '+r.miss}`:''}</div>
+    <div class="fn-list">${r.tot?`<p class="cp-why" style="padding:10px 12px">${esc(r.tot.why)}</p>`:''}${r.cells.filter(x=>x.s!=='na').map(line).join('')||'<p class="acc-note">Nenhuma nota neste ano.</p>'}</div>
+    <div class="modal-actions">${r.bad?`<button class="btn-save" style="flex:1;padding:9px" onclick="closeModal();cpSet('tab','casos')">Ver casos encontrados</button>`:''}<button class="btn-ghost" onclick="closeModal();${c.x.go}">Abrir contrato</button><button class="btn-ghost" onclick="closeModal()">Fechar</button></div></div>`);
 }
 function cpLooseHtml(n,w,R){
   const can=canEditFolder(n.top), opts=R.C.slice().sort((a,b)=>a.x.name.localeCompare(b.x.name,'pt-BR'));
@@ -197,17 +255,19 @@ function cpLooseHtml(n,w,R){
 }
 
 // ── ações ──
-function cpPick(){ const i=document.createElement('input'); i.type='file'; i.accept='.xml,text/xml,application/xml'; i.multiple=true; i.onchange=()=>cpImport([...i.files]); i.click(); }
-async function cpImport(files){
-  const C=cpContracts(), have=new Set(cpNotas().map(n=>n.id)); let add=0, rep=0, bad=0, canc=0, full=0;
+function cpPick(){ const i=document.createElement('input'); i.type='file'; i.accept='.xml,.zip'; i.multiple=true; i.onchange=()=>cpImport([...i.files]); i.click(); }
+async function cpImport(list){
+  showToast('Lendo as notas…','var(--gold)'); const files=[]; let badZip=0;
+  for(const f of list){ if(!/\.zip$/i.test(f.name)){ files.push(f); continue; } let L=[]; try{ L=await cpUnzip(f); } catch(e){} if(L.length) files.push(...L); else badZip++; }
+  const C=cpContracts(), have=new Set(cpNotas().map(n=>n.id)); let add=0, rep=0, bad=badZip, canc=0, full=0, solto=0;
   for(const f of files){
     let r; try{ r=f.size>20e6?{notas:[],canc:0}:cpParse(await cpRead(f)); }catch(e){ r={notas:[],canc:0}; }
     canc+=r.canc; if(!r.notas.length&&!r.canc) bad++;
-    r.notas.forEach(n=>{ if(have.has(n.id)){ rep++; return; } have.add(n.id); const m=cpMatch(n,C).m, top=m&&m.x.can?m.x.spaceId:'root'; if(cpPut(top,n)) add++; else full++; });
+    r.notas.forEach(n=>{ if(have.has(n.id)){ rep++; return; } have.add(n.id); const m=cpMatch(n,C).m, top=m&&m.x.can?m.x.spaceId:'root'; if(cpPut(top,n)){ add++; if(!m) solto++; } else full++; });
   }
   if(add) saveData();
   if(S.view==='prejuizo') renderWorkspace(); else goPrejuizo();
-  const msg=[add?finPl(add,'nota carregada','notas carregadas'):'Nenhuma nota nova',rep?`${rep} já ${rep===1?'estava':'estavam'} aqui`:'',canc?finPl(canc,'cancelada ignorada','canceladas ignoradas'):'',bad?`${finPl(bad,'arquivo não é','arquivos não são')} nota fiscal em XML`:'',full?`${full} acima do limite por fornecedor`:''].filter(Boolean).join(' · ');
+  const msg=[add?finPl(add,'nota carregada','notas carregadas'):'Nenhuma nota nova',solto?`${solto} sem contrato ligado`:'',rep?`${rep} já ${rep===1?'estava':'estavam'} aqui`:'',canc?finPl(canc,'cancelada ignorada','canceladas ignoradas'):'',bad?`${finPl(bad,'arquivo não é','arquivos não são')} nota fiscal em XML`:'',full?`${full} acima do limite por fornecedor`:''].filter(Boolean).join(' · ');
   showToast(msg,add&&!bad&&!full?'var(--green)':'var(--amber)');
 }
 function cpSave(f,s){

@@ -182,7 +182,7 @@ function updateExpiringCount(){
 function renderBreadcrumb(){
   const nb=document.querySelector('#tbNewFolder span'); if(nb) nb.textContent=newFolderLabel();
   const el=document.getElementById('breadcrumb');
-  const titles={vencimentos:'Vencimentos',relatorios:'Relatórios',financeiro:'Financeiro',prejuizo:'Caça-prejuízo',planilhas:'Painel de controle',search:'Resultados da busca',files:'Todos os arquivos'};
+  const titles={vencimentos:'Vencimentos',relatorios:'Relatórios',financeiro:'Financeiro',prejuizo:'Conferência de notas',planilhas:'Painel de controle',search:'Resultados da busca',files:'Todos os arquivos'};
   const cs=S.view==='planilhas'&&S.sheet&&typeof shFind==='function'&&shFind(S.sheet);
   if(cs){el.innerHTML=`<span class="bc-item" onclick="goHome()">Início</span><span class="bc-sep">›</span><span class="bc-item" onclick="goPlanilhas()">Painel de controle</span><span class="bc-sep">›</span><span class="bc-item last">${esc(cs.sh.name)}</span>`; return;}
   if(S.view==='files'||S.view==='folder'){el.innerHTML=`<span class="bc-item last">Arquivos</span>`; return;}
