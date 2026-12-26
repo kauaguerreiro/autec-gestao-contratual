@@ -238,9 +238,10 @@ function gestaoHtml(ref){
   </section>`;
 }
 function gRefresh(){
-  const box=document.getElementById('gsBox'); if(!box||!GREF) return;
+  if(!GREF) return; // a ficha do contrato continua na página depois de fechada: procura só na que está em uso
+  const root=document.getElementById(GREF.file?'drawerBody':'shDetail'), box=root?.querySelector('#gsBox'); if(!box) return;
   const sc=box.closest('.shd-body,#drawerBody,.drawer-body'); const y=sc?sc.scrollTop:0;
-  box.outerHTML=gestaoHtml(GREF); if(GREF.file){ const rj=document.getElementById('gsReadj'); if(rj) rj.outerHTML=readjHtml(GREF); }
+  box.outerHTML=gestaoHtml(GREF); if(GREF.file){ const rj=root.querySelector('#gsReadj'); if(rj) rj.outerHTML=readjHtml(GREF); }
   if(sc) sc.scrollTop=y;
 }
 function gSave(p){ const g=gestaoRef(GREF); if(!g||!g.can) return; g.set(p); gRefresh(); gAfter(); }

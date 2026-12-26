@@ -662,7 +662,7 @@ function renderSheetPanel(el,sh,fid){
 
 // ── ficha do contrato (abre ao clicar no cartão) ──
 let shRowOpen=null;
-function closeSheetRow(){ document.getElementById('shDetail')?.remove(); shRowOpen=null; }
+function closeSheetRow(){ document.getElementById('shDetail')?.remove(); shRowOpen=null; if(S.file) GREF={file:S.file}; }
 function shStepRow(dir){ const o=S.shOrder||[], k=o.indexOf(shRowOpen); if(k>-1&&o[k+dir]!==undefined) openSheetRow(o[k+dir]); }
 function shUploadFor(fid){ closeSheetRow(); selectFolder(fid); triggerUpload(); }
 function openSheetRow(i){
